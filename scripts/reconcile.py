@@ -11,16 +11,33 @@ Statuses: Matched - tolerance screen | Review Required | Unit mismatch |
           Potential missing BOQ item | Potential drawing omission | BOQ qty missing
 Original BOQ rows are never modified. Duplicate IDs are reported, not merged.
 """
-import argparse, csv, sys, math
+import argparse, csv, sys, math, re, os
 from collections import Counter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from unit_registry import canonical_unit
+
+THOUSANDS = re.compile(r"[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?")
+
+def safe(value):
+    """Neutralize spreadsheet formula payloads in all exported text fields."""
+    s = "" if value is None else str(value)
+    return "'" + s if s.lstrip()[:1] in ("=", "+", "-", "@") else s
 
 def load(p):
     with open(p, encoding="utf-8-sig", newline="") as fh:
         return list(csv.DictReader(fh))
 
 def num(x):
+    """Strict numeric parser; accept US thousands, reject ambiguous decimal commas."""
+    s = str(x).replace("\\u00a0", "").replace(" ", "").strip()
+    if not s:
+        return None
+    if "," in s:
+        if not THOUSANDS.fullmatch(s):
+            return None
+        s = s.replace(",", "")
     try:
-        v = float(str(x).replace(",", "").strip())
+        v = float(s)
         return v if math.isfinite(v) else None
     except (ValueError, TypeError):
         return None
@@ -56,7 +73,9 @@ def main():
             row.update(status="Multiple takeoff rows", action="Merge or clarify takeoff rows")
         else:
             t = t[0]; dq = num(t["qty"]); row.update(drawing_unit=t["unit"], drawing_qty=t["qty"], evidence=t.get("evidence", ""))
-            if t["unit"].strip().lower() != r["unit"].strip().lower():
+            boq_unit = canonical_unit(r["unit"])
+            takeoff_unit = canonical_unit(t["unit"])
+            if not boq_unit or not takeoff_unit or boq_unit != takeoff_unit:
                 row.update(status="Unit mismatch", action="Apply a documented conversion; do not compare raw numbers")
             elif dq is None:
                 row.update(status="Drawing qty invalid/missing", action="Takeoff quantity must be finite numeric")
@@ -86,7 +105,9 @@ def main():
     cols = ["item_id", "description", "boq_unit", "boq_qty", "drawing_unit", "drawing_qty",
             "variance_pct", "status", "evidence", "action"]
     with open(a.o, "w", encoding="utf-8", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(out)
+        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader()
+        for record in out:
+            w.writerow({k: safe(v) for k, v in record.items()})
     for k, n in Counter(r["status"] for r in out).items(): print(f"{n:>3}  {k}")
 
 if __name__ == "__main__":
