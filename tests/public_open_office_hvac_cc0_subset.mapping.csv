@@ -1,0 +1,4 @@
+layer,item_id,measure,unit,confidence,note,measurement_semantics
+M-HVAC-SUPP,TEST-SUPP,length,m,low,public-source paper-space entities
+M-HVAC-OUTS,TEST-OUTS,length,m,low,public-source paper-space entities
+M-HVAC-RETN,TEST-RETN,area,m2,low,public-source paper-space entities,plan_polygon_area

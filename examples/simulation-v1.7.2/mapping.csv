@@ -1,0 +1,6 @@
+layer,item_id,measure,unit,confidence,note,measurement_semantics
+CHW-PIPE,CHW-001,length,m,high,DN100 chilled water,
+CHW-PIPE-80,CHW-002,length,m,high,DN80 chilled water,
+DUCT-600x400,DCT-014,area,m2,medium,closed polyline net area - screening only,developed_surface_area
+FCU,FCU-01,count,nos,high,tagged FCU blocks,
+DRAIN-50,PLB-022,length,m,high,DN50 drainage,

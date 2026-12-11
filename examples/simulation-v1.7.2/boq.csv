@@ -1,0 +1,7 @@
+item_id,description,unit,qty,system,location,drawing_ref,spec_ref
+CHW-001,Chilled water steel pipe DN100 Sch.40,m,100,HVAC,Ground Floor,M-101,Spec 23 21 13
+CHW-002,Chilled water steel pipe DN80 Sch.40,m,75,HVAC,Ground Floor,M-101,Spec 23 21 13
+DCT-014,GI supply duct 600x400 mm,m2,90,HVAC,Ground Floor,M-201,Spec 23 31 13
+DCT-021,GI supply duct 500x300 mm,m2,45,HVAC,First Floor,M-202,Spec 23 31 13
+PLB-022,uPVC drainage pipe DN50,m,50,Plumbing,Ground Floor,P-101,Spec 22 13 16
+FCU-01,Fan Coil Unit 3.5 kW cooling,nos,12,HVAC,All Floors,M-301,Spec 23 82 00

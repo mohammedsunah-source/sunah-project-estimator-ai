@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Drawing-to-BOQ reconciliation (screening only; not contractual entitlement).
+
+Usage: reconcile.py boq.csv takeoff.csv -o reconciliation.csv [--tolerance 5]
+boq.csv columns:     item_id,description,unit,qty
+takeoff.csv columns: item_id,unit,qty,evidence   (dxf_takeoff.py output is accepted)
+Variance = (drawing - BOQ) / BOQ * 100; the denominator is the BOQ quantity.
+The tolerance is a provisional screening threshold, never an acceptance criterion:
+use the contract/BOQ-preamble value when one exists.
+Statuses: Matched - tolerance screen | Review Required | Unit mismatch |
+          Potential missing BOQ item | Potential drawing omission | BOQ qty missing
+Original BOQ rows are never modified. Duplicate IDs are reported, not merged.
+"""
+import argparse, csv, sys, math
+from collections import Counter
+
+def load(p):
+    with open(p, encoding="utf-8-sig", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+def num(x):
+    try:
+        v = float(str(x).replace(",", "").strip())
+        return v if math.isfinite(v) else None
+    except (ValueError, TypeError):
+        return None
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("boq"); ap.add_argument("takeoff"); ap.add_argument("-o", required=True)
+    ap.add_argument("--tolerance", type=float, default=5.0, help="provisional screening %% (default 5)")
+    a = ap.parse_args()
+    if not math.isfinite(a.tolerance) or a.tolerance < 0:
+        raise SystemExit("--tolerance must be a finite non-negative percentage.")
+    boq, tk = load(a.boq), load(a.takeoff)
+    for label, rows, required in [
+        ("BOQ", boq, {"item_id", "description", "unit", "qty"}),
+        ("Takeoff", tk, {"item_id", "unit", "qty"}),
+    ]:
+        if rows and not required.issubset(rows[0].keys()):
+            raise SystemExit(f"{label} CSV missing required columns: {sorted(required - set(rows[0].keys()))}")
+    dup = {k for k, n in Counter(r["item_id"] for r in boq).items() if n > 1}
+    tkd = {}
+    for r in tk: tkd.setdefault(r["item_id"], []).append(r)
+    boq_ids = {r["item_id"] for r in boq}
+    out = []
+    for r in boq:
+        i = r["item_id"]; bq = num(r["qty"]); t = tkd.get(i)
+        row = {"item_id": i, "description": r["description"], "boq_unit": r["unit"], "boq_qty": r["qty"],
+               "drawing_unit": "", "drawing_qty": "", "variance_pct": "", "status": "", "evidence": "", "action": ""}
+        if i in dup:
+            row.update(status="Duplicate BOQ item ID", action="Resolve duplicate ID before reconciling")
+        elif not t:
+            row.update(status="Potential drawing omission", action="No takeoff for this BOQ item: confirm scope/mapping")
+        elif len(t) > 1:
+            row.update(status="Multiple takeoff rows", action="Merge or clarify takeoff rows")
+        else:
+            t = t[0]; dq = num(t["qty"]); row.update(drawing_unit=t["unit"], drawing_qty=t["qty"], evidence=t.get("evidence", ""))
+            if t["unit"].strip().lower() != r["unit"].strip().lower():
+                row.update(status="Unit mismatch", action="Apply a documented conversion; do not compare raw numbers")
+            elif dq is None:
+                row.update(status="Drawing qty invalid/missing", action="Takeoff quantity must be finite numeric")
+            elif dq < 0:
+                row.update(status="Negative drawing quantity", action="Resolve invalid negative quantity")
+            elif bq is None:
+                row.update(status="BOQ qty missing", action="Confirm finite numeric BOQ quantity")
+            elif bq < 0:
+                row.update(status="Negative BOQ quantity", action="Resolve invalid negative quantity")
+            elif bq == 0:
+                row.update(status="Zero BOQ quantity", action="Confirm zero quantity; percentage variance is undefined")
+            else:
+                v = (dq - bq) / bq * 100
+                row["variance_pct"] = f"{v:+.2f}"
+                if abs(v) <= a.tolerance:
+                    row.update(status="Matched - tolerance screen", action="Confirm spec/unit/system boundary")
+                else:
+                    row.update(status="Review Required", action=f"Outside ±{a.tolerance:g}% screen: engineer review")
+        out.append(row)
+    for i, t in tkd.items():
+        if i not in boq_ids:
+            for r in t:
+                out.append({"item_id": i, "description": "(not in BOQ)", "boq_unit": "", "boq_qty": "",
+                            "drawing_unit": r["unit"], "drawing_qty": r["qty"], "variance_pct": "",
+                            "status": "Potential missing BOQ item", "evidence": r.get("evidence", ""),
+                            "action": "Scope exception: verify contract responsibility; not an approved variation"})
+    cols = ["item_id", "description", "boq_unit", "boq_qty", "drawing_unit", "drawing_qty",
+            "variance_pct", "status", "evidence", "action"]
+    with open(a.o, "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(out)
+    for k, n in Counter(r["status"] for r in out).items(): print(f"{n:>3}  {k}")
+
+if __name__ == "__main__":
+    main()

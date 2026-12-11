@@ -1,0 +1,8 @@
+supplier,boq_ref,description,manufacturer_model,compliance,unit,qty,unit_rate,currency,tax_pct,freight,lead_time,validity,source,verification
+Supplier A - Al Riyadh Steel,CHW-001,DN100 CHW pipe Sch.40,Local mill,Comply,m,102,185.00,SAR,15,0,4 weeks,30 days,Offer SA-2401,Pending engineer verification
+Supplier B - Gulf Pipes,CHW-001,DN100 CHW pipe Sch.40,Imported,Comply,m,102,192.50,SAR,15,850,3 weeks,21 days,Offer GP-118,Pending engineer verification
+Supplier A - Al Riyadh Steel,CHW-002,DN80 CHW pipe Sch.40,Local mill,Comply,m,78,142.00,SAR,15,0,4 weeks,30 days,Offer SA-2401,Pending engineer verification
+Supplier C - CoolTech,FCU-01,FCU 3.5 kW cooling,CT-35,Comply,nos,12,2850.00,SAR,15,0,6 weeks,30 days,Offer CT-882,Pending engineer verification
+Supplier D - AirMaster,FCU-01,FCU 3.5 kW cooling,AM-32,Deviation,nos,12,680.00,EUR,0,1200,8 weeks,45 days,Offer AM-441,Capacity 3.2 kW only
+Supplier E - PlumbCo,PLB-022,uPVC DN50 drain pipe SN4,PlumbCo SN4,Comply,m,48,28.50,SAR,15,0,2 weeks,30 days,Offer PC-55,Pending engineer verification
+Supplier F - DuctFab,DCT-014,GI duct 600x400 0.8mm,Local fab,Comply,m2,15,95.00,SAR,15,0,3 weeks,21 days,Offer DF-19,Pending engineer verification

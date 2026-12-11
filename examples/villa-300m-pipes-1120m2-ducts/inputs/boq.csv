@@ -1,0 +1,19 @@
+﻿item_id,description,unit,qty,system,location,drawing_ref,spec_ref
+PIP-001,Cold water supply DN25,m,62,Cold Water,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-002,Cold water supply DN32,m,28,Cold Water,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-003,Hot water supply DN20,m,46,Hot Water,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-004,Hot water return/supply DN25,m,18,Hot Water,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-005,Waste drainage DN50,m,54,Drainage,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-006,Soil drainage DN100,m,38,Drainage,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-007,Vent pipe DN75,m,22,Vent,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-008,Irrigation pipe DN32,m,20,Irrigation,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+PIP-009,Chilled water branch DN40,m,12,HVAC CHW,Basement/GF/FF/Roof,M-101 to M-104,Project MEP specification
+DCT-001,GI duct 800x500 mm; developed sheet area,m2,260.000,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-002,GI duct 700x450 mm; developed sheet area,m2,184.000,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-003,GI duct 600x400 mm; developed sheet area,m2,180.000,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-004,GI duct 500x350 mm; developed sheet area,m2,127.500,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-005,GI duct 450x300 mm; developed sheet area,m2,90.000,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-006,GI duct 400x250 mm; developed sheet area,m2,71.500,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-007,GI duct 350x200 mm; developed sheet area,m2,49.500,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-008,GI duct 300x200 mm; developed sheet area,m2,45.000,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification
+DCT-009,GI duct 650x600 mm; developed sheet area,m2,112.500,HVAC Ductwork,Basement/GF/FF/Roof,M-201 to M-204,Project HVAC specification

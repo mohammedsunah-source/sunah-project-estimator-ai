@@ -1,0 +1,19 @@
+item_id,description,boq_unit,boq_qty,drawing_unit,drawing_qty,variance_pct,status,evidence,action
+PIP-001,Cold water supply DN25,m,62,m,62.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-CW-DN25 (mm),Confirm spec/unit/system boundary
+PIP-002,Cold water supply DN32,m,28,m,28.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-CW-DN32 (mm),Confirm spec/unit/system boundary
+PIP-003,Hot water supply DN20,m,46,m,46.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-HW-DN20 (mm),Confirm spec/unit/system boundary
+PIP-004,Hot water return/supply DN25,m,18,m,18.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-HW-DN25 (mm),Confirm spec/unit/system boundary
+PIP-005,Waste drainage DN50,m,54,m,54.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-DRAIN-DN50 (mm),Confirm spec/unit/system boundary
+PIP-006,Soil drainage DN100,m,38,m,38.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-DRAIN-DN100 (mm),Confirm spec/unit/system boundary
+PIP-007,Vent pipe DN75,m,22,m,22.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-VENT-DN75 (mm),Confirm spec/unit/system boundary
+PIP-008,Irrigation pipe DN32,m,20,m,20.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-IRR-DN32 (mm),Confirm spec/unit/system boundary
+PIP-009,Chilled water branch DN40,m,12,m,12.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:P-CHW-DN40 (mm),Confirm spec/unit/system boundary
+DCT-001,GI duct 800x500 mm; developed sheet area,m2,260.000,m2,260.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-800x500 (mm),Confirm spec/unit/system boundary
+DCT-002,GI duct 700x450 mm; developed sheet area,m2,184.000,m2,184.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-700x450 (mm),Confirm spec/unit/system boundary
+DCT-003,GI duct 600x400 mm; developed sheet area,m2,180.000,m2,180.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-600x400 (mm),Confirm spec/unit/system boundary
+DCT-004,GI duct 500x350 mm; developed sheet area,m2,127.500,m2,127.5,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-500x350 (mm),Confirm spec/unit/system boundary
+DCT-005,GI duct 450x300 mm; developed sheet area,m2,90.000,m2,90.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-450x300 (mm),Confirm spec/unit/system boundary
+DCT-006,GI duct 400x250 mm; developed sheet area,m2,71.500,m2,71.5,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-400x250 (mm),Confirm spec/unit/system boundary
+DCT-007,GI duct 350x200 mm; developed sheet area,m2,49.500,m2,49.5,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-350x200 (mm),Confirm spec/unit/system boundary
+DCT-008,GI duct 300x200 mm; developed sheet area,m2,45.000,m2,45.0,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-300x200 (mm),Confirm spec/unit/system boundary
+DCT-009,GI duct 650x600 mm; developed sheet area,m2,112.500,m2,112.5,+0.00,Matched - tolerance screen,examples/villa-300m-pipes-1120m2-ducts/inputs/villa_complete_mep.dxf:D-650x600 (mm),Confirm spec/unit/system boundary

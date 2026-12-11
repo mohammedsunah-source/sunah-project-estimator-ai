@@ -1,0 +1,19 @@
+﻿supplier,boq_ref,description,manufacturer_model,compliance,unit,qty,unit_rate,currency,tax_pct,freight,lead_time,validity,source,verification
+Illustrative Vendor - Not a real quotation,PIP-001,Cold water supply DN25,To be specified,Pending,m,62,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-002,Cold water supply DN32,To be specified,Pending,m,28,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-003,Hot water supply DN20,To be specified,Pending,m,46,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-004,Hot water return/supply DN25,To be specified,Pending,m,18,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-005,Waste drainage DN50,To be specified,Pending,m,54,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-006,Soil drainage DN100,To be specified,Pending,m,38,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-007,Vent pipe DN75,To be specified,Pending,m,22,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-008,Irrigation pipe DN32,To be specified,Pending,m,20,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,PIP-009,Chilled water branch DN40,To be specified,Pending,m,12,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-001,GI duct 800x500 mm; developed sheet area,To be specified,Pending,m2,260.000,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-002,GI duct 700x450 mm; developed sheet area,To be specified,Pending,m2,184.000,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-003,GI duct 600x400 mm; developed sheet area,To be specified,Pending,m2,180.000,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-004,GI duct 500x350 mm; developed sheet area,To be specified,Pending,m2,127.500,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-005,GI duct 450x300 mm; developed sheet area,To be specified,Pending,m2,90.000,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-006,GI duct 400x250 mm; developed sheet area,To be specified,Pending,m2,71.500,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-007,GI duct 350x200 mm; developed sheet area,To be specified,Pending,m2,49.500,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-008,GI duct 300x200 mm; developed sheet area,To be specified,Pending,m2,45.000,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank
+Illustrative Vendor - Not a real quotation,DCT-009,GI duct 650x600 mm; developed sheet area,To be specified,Pending,m2,112.500,,SAR,15,,TBC,TBC,Synthetic test data only,Not a supplier offer; rate intentionally blank

@@ -1,0 +1,6 @@
+item_id,layer,measure,unit,qty,confidence,status,notes,evidence
+CHW-001,CHW-PIPE,length,m,102.0,high,Measured (mapping-dependent),1 duplicate entities skipped,inputs/sample.dxf:CHW-PIPE (mm)
+CHW-002,CHW-PIPE-80,length,m,78.0,high,Measured (mapping-dependent),,inputs/sample.dxf:CHW-PIPE-80 (mm)
+DCT-014,DUCT-600x400,area,m2,,medium,Rejected — legacy polygon area is not developed sheet-metal area,Historical example output invalidated by v1.10.7 dimensional/semantic gate; calculate developed area from perimeter × centerline length and handle fittings separately.,inputs/sample.dxf:DUCT-600x400 (mm)
+FCU-01,FCU,count,nos,12.0,high,Measured (mapping-dependent),,inputs/sample.dxf:FCU (mm)
+PLB-022,DRAIN-50,length,m,48.0,high,Measured (mapping-dependent),,inputs/sample.dxf:DRAIN-50 (mm)

@@ -1,0 +1,7 @@
+item_id,description,boq_unit,boq_qty,drawing_unit,drawing_qty,variance_pct,status,evidence,action
+CHW-001,Chilled water steel pipe DN100 Sch.40,m,100,m,102.0,+2.00,Matched - tolerance screen,inputs/sample.dxf:CHW-PIPE (mm),Confirm spec/unit/system boundary
+CHW-002,Chilled water steel pipe DN80 Sch.40,m,75,m,78.0,+4.00,Matched - tolerance screen,inputs/sample.dxf:CHW-PIPE-80 (mm),Confirm spec/unit/system boundary
+DCT-014,GI supply duct 600x400 mm,m2,90,m2,15.0,-83.33,Review Required,inputs/sample.dxf:DUCT-600x400 (mm),Outside ±5% screen: engineer review
+DCT-021,GI supply duct 500x300 mm,m2,45,,,,Potential drawing omission,,No takeoff for this BOQ item: confirm scope/mapping
+PLB-022,uPVC drainage pipe DN50,m,50,m,48.0,-4.00,Matched - tolerance screen,inputs/sample.dxf:DRAIN-50 (mm),Confirm spec/unit/system boundary
+FCU-01,Fan Coil Unit 3.5 kW cooling,nos,12,nos,12.0,+0.00,Matched - tolerance screen,inputs/sample.dxf:FCU (mm),Confirm spec/unit/system boundary
