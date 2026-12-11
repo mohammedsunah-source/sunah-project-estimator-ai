@@ -16,7 +16,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unit_registry import canonical_unit
 
-THOUSANDS = re.compile(r"[+-]?\\d{1,3}(,\\d{3})+(\\.\\d+)?")
+THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\\.\d+)?")
 
 def safe(value):
     """Neutralize spreadsheet formula payloads in all exported text fields."""
@@ -29,7 +29,7 @@ def load(p):
 
 def num(x):
     """Strict numeric parser; accept US thousands, reject ambiguous decimal commas."""
-    s = str(x).replace("\\u00a0", "").replace(" ", "").strip()
+    s = str(x).replace("\u00a0", "").replace(" ", "").strip()
     if not s:
         return None
     if "," in s:
