@@ -19,11 +19,12 @@ from unit_registry import canonical_unit
 THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
 
 def safe(value):
-    """Neutralize spreadsheet formula payloads in all exported text fields."""
+    """Neutralize spreadsheet formula payloads while preserving plain numeric values."""
     s = "" if value is None else str(value)
     stripped = s.lstrip()
     lead = stripped[:1]
-    if lead in ("=", "+", "@") or (lead == "-" and not re.fullmatch(r"-?\\d+(\\.\\d+)?", stripped)):
+    numeric = re.fullmatch(r"[+-]?\\d+(\\.\\d+)?%?", stripped)
+    if lead in ("=", "@") or (lead in ("+", "-") and not numeric):
         return "'" + s
     return s
 
