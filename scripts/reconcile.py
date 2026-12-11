@@ -23,7 +23,11 @@ def safe(value):
     s = "" if value is None else str(value)
     stripped = s.lstrip()
     lead = stripped[:1]
-    numeric = re.fullmatch(r"[+-]?\\d+(\\.\\d+)?%?", stripped)
+    numeric_text = stripped[:-1] if stripped.endswith("%") else stripped
+    try:
+        numeric = math.isfinite(float(numeric_text))
+    except (ValueError, TypeError):
+        numeric = False
     if lead in ("=", "@") or (lead in ("+", "-") and not numeric):
         return "'" + s
     return s
