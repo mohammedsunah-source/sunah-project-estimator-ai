@@ -1,0 +1,1 @@
+Upload the v1.10.7 source ZIP into this folder once. The import workflow extracts the editable source tree and removes the ZIP from the repository after a successful import.
