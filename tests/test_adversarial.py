@@ -150,5 +150,16 @@ with tempfile.TemporaryDirectory() as d:
     pr=read(path("3d-polyline.csv"))[0]
     check("3D legacy POLYLINE is flagged unsupported",r.returncode==0 and pr["status"]=="Partial — review" and "unsupported POLYLINE" in pr["notes"])
 
+    # Reconciliation hardening: strict decimal parsing, canonical unit aliases, CSV formula safety.
+    write(path("strict-boq.csv"), 'item_id,description,unit,qty\\nDEC,Pipe,m,"1,5"\\nUS,Pipe,m,"1,234.5"\\nALIAS,Pipe,lm,10\\n')
+    write(path("strict-tk.csv"), 'item_id,unit,qty,evidence\\nDEC,m,15,source\\nUS,m,1234.5,source\\nALIAS,m,10,"=HYPERLINK(https://evil.example,proof)"\\n')
+    r=run("reconcile.py",path("strict-boq.csv"),path("strict-tk.csv"),"-o",path("strict-rec.csv"))
+    strict={x["item_id"]:x for x in read(path("strict-rec.csv"))}
+    check("reconcile rejects ambiguous decimal comma",r.returncode==0 and strict["DEC"]["status"]=="BOQ qty missing")
+    check("reconcile accepts unambiguous thousands format",r.returncode==0 and strict["US"]["status"]=="Matched - tolerance screen")
+    check("reconcile canonicalizes m/lm aliases",r.returncode==0 and strict["ALIAS"]["status"]=="Matched - tolerance screen")
+    raw_rec=open(path("strict-rec.csv"),encoding="utf-8").read()
+    check("reconciliation CSV formula payload neutralized", strict["ALIAS"]["evidence"].startswith("'=") and "'=HYPERLINK" in raw_rec)
+
 print(f"SUMMARY {len(passed)} passed; {len(failed)} failed")
 sys.exit(1 if failed else 0)
