@@ -21,7 +21,11 @@ THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
 def safe(value):
     """Neutralize spreadsheet formula payloads in all exported text fields."""
     s = "" if value is None else str(value)
-    return "'" + s if s.lstrip()[:1] in ("=", "+", "-", "@") else s
+    stripped = s.lstrip()
+    lead = stripped[:1]
+    if lead in ("=", "+", "@") or (lead == "-" and not re.fullmatch(r"-?\\d+(\\.\\d+)?", stripped)):
+        return "'" + s
+    return s
 
 def load(p):
     with open(p, encoding="utf-8-sig", newline="") as fh:
