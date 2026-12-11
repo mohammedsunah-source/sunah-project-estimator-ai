@@ -8,7 +8,7 @@ A traceable MEP estimating and procurement skill for BOQ validation, DXF quantit
 
 This repository is being established as the editable source of truth. The current commit contains release documentation, repository contribution rules, and a GitHub Actions regression workflow scaffold. **The full v1.10.7 source tree has not yet been imported**, so the CI workflow intentionally skips test execution until `SKILL.md`, `scripts/`, and `tests/` are present.
 
-The GitHub connector has read/write access to this repository. It can inspect and edit text source files, create branches and commits, review changes, and read workflow results. The connector does not currently provide a direct upload action for the locally attached binary ZIP; the initial source import must therefore be completed once through GitHub's web interface or a Git client.
+The GitHub connector has read/write access to this repository. It can inspect and edit text source files, create branches and commits, review changes, and read workflow results. A one-time ZIP import workflow is now configured. Upload the file `SUNAH-Project-Estimator-AI-v1.10.7-GitHub-Ready.zip` into the [`imports/` folder](https://github.com/mohammedsunah-source/sunah-project-estimator-ai/tree/main/imports). GitHub Actions will validate the archive, extract the editable source folders (`SKILL.md`, `scripts/`, `tests/`, `references/`, `templates/`, `examples/`, `assets/`), commit them to `main`, and remove the uploaded ZIP from the repository. After that one-time upload, the code files are directly editable and the regression workflow runs on pushes and pull requests.
 
 ## Expected source layout
 
