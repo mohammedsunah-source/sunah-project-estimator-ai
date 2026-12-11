@@ -1,0 +1,75 @@
+name: Import SUNAH source package
+
+on:
+  push:
+    paths:
+      - "imports/*.zip"
+  workflow_dispatch:
+    inputs:
+      archive_path:
+        description: "Repository path to the uploaded source ZIP"
+        required: true
+        default: "imports/SUNAH-Project-Estimator-AI-v1.10.7-GitHub-Ready.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Extract and install source tree
+        env:
+          ARCHIVE_PATH: ${{ github.event.inputs.archive_path }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ARCHIVE_PATH}" ]]; then
+            ARCHIVE_PATH="$(find imports -maxdepth 1 -type f -name '*.zip' | sort | tail -n 1)"
+          fi
+          test -f "${ARCHIVE_PATH}"
+          python - <<'PY'
+          import os, pathlib, shutil, tempfile, zipfile
+          archive = pathlib.Path(os.environ["ARCHIVE_PATH"])
+          allowed = {"SKILL.md", "scripts", "tests", "references", "templates", "examples", "assets", "LICENSE"}
+          with tempfile.TemporaryDirectory() as td:
+              root = pathlib.Path(td).resolve()
+              with zipfile.ZipFile(archive) as z:
+                  for info in z.infolist():
+                      target = (root / info.filename).resolve()
+                      if target != root and root not in target.parents:
+                          raise SystemExit(f"Unsafe ZIP path: {info.filename}")
+                  z.extractall(root)
+              candidates = [p for p in root.iterdir() if p.is_dir()]
+              if len(candidates) != 1:
+                  raise SystemExit("Expected one top-level source folder in ZIP")
+              source = candidates[0]
+              required = ["SKILL.md", "scripts/dxf_takeoff.py", "scripts/reconcile.py", "tests/run_tests.py"]
+              missing = [p for p in required if not (source / p).is_file()]
+              if missing:
+                  raise SystemExit("ZIP missing required source files: " + ", ".join(missing))
+              for name in allowed:
+                  src = source / name
+                  if not src.exists():
+                      continue
+                  dst = pathlib.Path(name)
+                  if src.is_dir():
+                      if dst.exists(): shutil.rmtree(dst)
+                      shutil.copytree(src, dst)
+                  else:
+                      shutil.copy2(src, dst)
+          PY
+          rm -f "${ARCHIVE_PATH}"
+      - name: Commit imported editable source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add SKILL.md scripts tests references templates examples assets LICENSE
+          git diff --cached --quiet || {
+            git commit -m "Import editable SUNAH Project Estimator AI v1.10.7 source"
+            git push origin main
+          }
