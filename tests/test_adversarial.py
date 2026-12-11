@@ -60,8 +60,8 @@ with tempfile.TemporaryDirectory() as d:
     check("negative tolerance rejected",r.returncode!=0)
 
     # Empty but correctly headed BOQ/takeoff files must produce a valid empty report.
-    write(path("empty-boq.csv"),"item_id,description,unit,qty\\n")
-    write(path("empty-tk.csv"),"item_id,unit,qty,evidence\\n")
+    write(path("empty-boq.csv"),"item_id,description,unit,qty\n")
+    write(path("empty-tk.csv"),"item_id,unit,qty,evidence\n")
     r=run("reconcile.py",path("empty-boq.csv"),path("empty-tk.csv"),"-o",path("empty-rec.csv"))
     check("empty BOQ and takeoff handled without crash",r.returncode==0 and os.path.exists(path("empty-rec.csv")))
 
@@ -151,8 +151,8 @@ with tempfile.TemporaryDirectory() as d:
     check("3D legacy POLYLINE is flagged unsupported",r.returncode==0 and pr["status"]=="Partial — review" and "unsupported POLYLINE" in pr["notes"])
 
     # Reconciliation hardening: strict decimal parsing, canonical unit aliases, CSV formula safety.
-    write(path("strict-boq.csv"), 'item_id,description,unit,qty\\nDEC,Pipe,m,"1,5"\\nUS,Pipe,m,"1,234.5"\\nALIAS,Pipe,lm,10\\n')
-    write(path("strict-tk.csv"), 'item_id,unit,qty,evidence\\nDEC,m,15,source\\nUS,m,1234.5,source\\nALIAS,m,10,"=HYPERLINK(https://evil.example,proof)"\\n')
+    write(path("strict-boq.csv"), 'item_id,description,unit,qty\nDEC,Pipe,m,"1,5"\nUS,Pipe,m,"1,234.5"\nALIAS,Pipe,lm,10\n')
+    write(path("strict-tk.csv"), 'item_id,unit,qty,evidence\nDEC,m,15,source\nUS,m,1234.5,source\nALIAS,m,10,"=HYPERLINK(https://evil.example,proof)"\n')
     r=run("reconcile.py",path("strict-boq.csv"),path("strict-tk.csv"),"-o",path("strict-rec.csv"))
     strict={x["item_id"]:x for x in read(path("strict-rec.csv"))}
     check("reconcile rejects ambiguous decimal comma",r.returncode==0 and strict["DEC"]["status"]=="BOQ qty missing")
