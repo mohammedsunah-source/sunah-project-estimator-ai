@@ -46,11 +46,12 @@ jobs:
           python tests/test_qa_v1102.py
           python tests/test_v1110_hardening.py
           python tests/test_hallucination_hardening_v1107.py
+          python tests/stress_20000_offers.py 20000
       - name: Verify package metadata and compile
         if: steps.source.outputs.ready == 'true'
         shell: bash
         run: |
-          grep -q '^version: 1.10.7$' SKILL.md
+          grep -q '^version: 1.10.8$' SKILL.md
           python -m compileall -q scripts tests
 
   legacy-hostile-harness:
