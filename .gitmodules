@@ -1,0 +1,3 @@
+[submodule "vendor/sunah-cooling-load-skill"]
+	path = vendor/sunah-cooling-load-skill
+	url = https://github.com/mohammedsunah-source/sunah-cooling-load-skill.git

@@ -2,7 +2,7 @@ name: SUNAH estimator tests
 
 on:
   push:
-    branches: [main, "work/**", "fix/**"]
+    branches: [main, "work/**", "fix/**", "feature/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -53,6 +55,17 @@ jobs:
         run: |
           grep -q '^version: 1.10.8$' SKILL.md
           python -m compileall -q scripts tests
+      - name: Cooling-load engine and estimator integration regression
+        run: |
+          set -euo pipefail
+          python vendor/sunah-cooling-load-skill/scripts/selftest.py
+          python vendor/sunah-cooling-load-skill/tests/hourly_internal_gains_tests.py
+          python vendor/sunah-cooling-load-skill/tests/standards_resolver_tests.py
+          python vendor/sunah-cooling-load-skill/tests/weather_fetch_tests.py
+          python vendor/sunah-cooling-load-skill/tests/design_basis_status_tests.py
+          python vendor/sunah-cooling-load-skill/tests/adversarial_audit_tests.py
+          python vendor/sunah-cooling-load-skill/tests/adversarial_100_scenarios.py
+          python tests/test_cooling_load_integration.py
 
   legacy-hostile-harness:
     runs-on: ubuntu-latest

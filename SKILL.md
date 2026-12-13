@@ -35,6 +35,16 @@ Classify and estimate only the systems present in the supplied scope. Typical ca
 
 Do not assume every project contains every category. Build a scope register and flag exclusions/interfaces.
 
+### Cooling-load calculation integration
+
+When the scope includes air-conditioning cooling-load design or the user explicitly requests a cooling-load study, use the specialist engine connected at `vendor/sunah-cooling-load-skill`. Read `docs/COOLING_LOAD_INTEGRATION.md` and the engine's `references/calculation-method.md` before running it.
+
+Run `python scripts/cooling_load_adapter.py <complete_rts_input.json> --project-id <safe-project-id> --project-name <project-name>`. The adapter isolates outputs by project, records the input SHA-256 and pinned engine commit, runs the engine self-test, RTS calculation and blocking audit, and returns an integration manifest.
+
+**Mandatory limitation:** a generic BOQ or DXF takeoff is not a complete thermal input. Do not infer construction layers, U-values, SHGC, occupancy, lighting/equipment gains, ventilation, infiltration or design weather from geometry alone. If a complete RTS input cannot be assembled from supplied documents and cited sources, prepare the missing-input register and request the material inputs. Do not claim a completed thermal calculation until a valid input JSON exists.
+
+Preserve the engine's own calculation status (`preliminary`, `weather_based`, or `final`) and all source/assumption tags. Adapter status `calculated` means software execution and audit completed without blocking errors; it is not engineering approval. Require qualified engineer review before equipment selection, procurement or construction. Historical ERA5 reanalysis must not be represented as percentile design weather. Keep cooling-load results in a separate thermal-results register; do not overwrite BOQ source data.
+
 ## 3. Mandatory estimation-mode selection
 
 Before inspecting project content or starting an estimate, establish which of the following two modes the user wants. If the user has not explicitly selected a mode, ask this as the first project question and wait for the answer; do not silently choose a mode. If the user has already clearly specified one, do not ask again.
