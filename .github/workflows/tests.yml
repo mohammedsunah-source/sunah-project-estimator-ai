@@ -2,7 +2,7 @@ name: SUNAH estimator tests
 
 on:
   push:
-    branches: [main, "work/**", "fix/**"]
+    branches: [main, "work/**", "fix/**", "feature/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -13,30 +13,42 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Check source tree availability
-        id: source
+      - name: Require complete source tree
         shell: bash
         run: |
-          if [[ -f SKILL.md && -f scripts/dxf_takeoff.py && -f tests/run_tests.py ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Full source tree is not present; regression execution is skipped."
-          fi
+          set -euo pipefail
+          test -f SKILL.md
+          test -f scripts/dxf_takeoff.py
+          test -f scripts/drawing_reader.py
+          test -f tests/run_tests.py
+          test -f references/estimating-methodology.md
       - name: Install system and Python test dependencies
-        if: steps.source.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc
-          python -m pip install --upgrade pip openpyxl
+          python -m pip install --upgrade pip openpyxl ezdxf PyMuPDF ifcopenshell pyyaml
+      - name: Validate skill YAML frontmatter
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          text = Path("SKILL.md").read_text(encoding="utf-8")
+          assert text.startswith("---\n")
+          _, frontmatter, _ = text.split("---", 2)
+          metadata = yaml.safe_load(frontmatter)
+          assert metadata["name"] == "sunah-project-estimator-ai"
+          assert metadata["version"] == "1.10.8"
+          assert len(metadata["description"]) <= 300
+          print("SKILL.md frontmatter: valid YAML")
+          PY
       - name: Run regression suites
-        if: steps.source.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -46,11 +58,13 @@ jobs:
           python tests/test_qa_v1102.py
           python tests/test_v1110_hardening.py
           python tests/test_hallucination_hardening_v1107.py
+          python -m unittest discover -s tests -p 'test_drawing_reader.py'
+          python -m unittest discover -s tests -p 'test_reconciliation_evidence_gate.py'
           python tests/stress_20000_offers.py 20000
       - name: Verify package metadata and compile
-        if: steps.source.outputs.ready == 'true'
         shell: bash
         run: |
+          set -euo pipefail
           grep -q '^version: 1.10.8$' SKILL.md
           python -m compileall -q scripts tests
 

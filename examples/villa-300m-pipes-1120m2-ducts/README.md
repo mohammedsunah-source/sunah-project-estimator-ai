@@ -1,5 +1,22 @@
-# Synthetic villa benchmark
+# Synthetic villa MEP regression benchmark
 
-This is a deliberately synthetic DXF/BOQ benchmark, not an issued construction drawing. It contains 300 m of mapped pipe centerlines and 1,120 m² of rectangular duct developed-sheet polygons represented as closed polylines. The duct-area polygons test polygon area measurement only; they do not prove automatic developed duct surface extraction from centerlines and W/H schedules.
+This is a deliberately synthetic DXF/BOQ fixture, not an issued construction drawing, a real project, or a supplier quotation. It contains:
+- 300 m of pipe centerline geometry across nine mapped MEP pipe items.
+- Nine closed rectangular DXF polylines whose geometric areas total 1,120 m².
+- BOQ duct descriptions that request developed sheet-metal area.
 
-The benchmark must be run with the v1.8.0 scripts in `../../scripts/`. Do not treat its quantities as a real project estimate.
+**Important measurement boundary:** the 1,120 m² of DXF polygon area is not accepted as duct developed sheet area. A closed polygon's plan area cannot substantiate duct sheet-metal area. The reconciliation gate must reject these rows until developed area is supported by duct perimeter × centerline length, with fittings and transitions separately addressed.
+
+The committed `takeoff.csv` and `reconciliation.csv` are retained as historical outputs. They are not current approved quantities; the historical pipe mappings are marked mapping-dependent and the historical duct reconciliation is superseded by the evidence-gate regression.
+
+## Re-run the benchmark
+
+The CI test `tests/test_reconciliation_evidence_gate.py`:
+1. Runs the current legacy DXF takeoff against this fixture using temporary, explicitly test-only mapping approval metadata.
+2. Verifies that the nine pipe items total 300 m.
+3. Runs BOQ reconciliation.
+4. Requires the pipe rows to pass the tolerance screen and the duct rows to be rejected as a measurement-semantics mismatch, with no drawing quantity or variance carried forward.
+
+The test-only approval metadata is generated in a temporary directory and is never represented as a real engineer's approval or written back to this fixture.
+
+All geometry, BOQ values, vendor labels, and commercial data in the repository's example fixtures are synthetic. They must not be treated as a real estimate, issued drawing, supplier offer, or contractual record.
