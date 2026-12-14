@@ -112,7 +112,7 @@ KNOWN_UNITS = set(__import__("unit_registry").UNIT_ALIASES)
 def safe_text(value):
     """Prevent untrusted CSV text from becoming an Excel formula."""
     s = "" if value is None else str(value)
-    first = s.lstrip(" \\t\\r\\n")[:1]
+    first = s.lstrip(" \t\r\n")[:1]
     if first in ("=", "+", "-", "@"):
         return "'" + s
     return s
@@ -259,7 +259,7 @@ def main():
                    "ELIGIBLE" if eligible else "HOLD", safe_text("; ".join(blockers)),
                    safe_text(r["tax_basis"]), safe_text(r["tax_source"]), safe_text(r["tax_date"]), safe_text(r["tax_jurisdiction"]), safe_text(r["tax_effective_date"]), safe_text(r["tax_publisher"]), safe_text(r["tax_applicability"]), safe_text(r["tax_confidence"]),
                    safe_text(r["freight_basis"] or "Pending"), safe_text(r["freight_source"]), safe_text(r["freight_date"]), safe_text(r["freight_scope"]), safe_text(r["freight_publisher"]), safe_text(r["freight_inclusions"]), safe_text(r["freight_exclusions"]), safe_text(r["freight_confidence"]),
-                   f'=IF(AND(ISNUMBER(J{n}),ISNUMBER(L{n}),ISNUMBER(M{n}),OR(AD{n}="Carrier published",AD{n}="Web benchmark estimate",AD{n}="Engineer allowance estimate")),ISNUMBER(K{n})),J{n}+L{n}+M{n},"")'])
+                   f'=IF(AND(ISNUMBER(J{n}),ISNUMBER(K{n}),ISNUMBER(L{n}),ISNUMBER(M{n}),OR(AD{n}="Carrier published",AD{n}="Web benchmark estimate",AD{n}="Engineer allowance estimate")),J{n}+L{n}+M{n},"")'])
     widths(ql)
 
     cc = wb.create_sheet("Commercial Comparison")
