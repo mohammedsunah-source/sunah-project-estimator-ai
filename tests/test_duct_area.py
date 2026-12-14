@@ -52,8 +52,28 @@ with tempfile.TemporaryDirectory() as d:
     fixture(dx,4,line("D-800x500",0,0,10000,0)+pairs((0,"INSERT"),(8,"D-800x500"),(2,"ELBOW_90"),(10,5000),(20,0)))
     mapping(mp); r=duct_area.calculate(dx,mp)[0]
     check("fitting INSERT excluded and disclosed",abs(float(r["qty"])-26)<1e-9 and "INSERT fitting/block" in r["evidence"])
+    # A fitting-only layer cannot become a false zero-area duct quantity.
+    fixture(dx,4,pairs((0,"INSERT"),(8,"D-800x500"),(2,"ELBOW_90"),(10,0),(20,0))); mapping(mp)
+    r=duct_area.calculate(dx,mp)[0]
+    check("fitting-only layer remains unmeasured, not zero",r["qty"]=="" and r["status"].startswith("Unmeasured"))
     # Size may be explicitly provided in mapping, not geometrically guessed.
     fixture(dx,4,line("DUCT-MAIN",0,0,10000,0)); mapping(mp,"DUCT-MAIN",width_mm="800",height_mm="500")
     r=duct_area.calculate(dx,mp)[0]
     check("explicit mapping dimensions accepted",abs(float(r["qty"])-26)<1e-9)
-print("RESULT: 9/9 duct-area adversarial checks passed")
+    # 120-floor tower stress: 1,200 runs across ten explicit duct sizes.
+    entities=[]
+    sizes=[(500+i*50,300+i*20) for i in range(10)]
+    for floor in range(120):
+        for idx,(w,h) in enumerate(sizes):
+            x=floor*20000; y=idx*2000
+            entities.append(line(f"D-{w}x{h}",x,y,x+10000,y))
+    fixture(dx,4,"".join(entities))
+    with open(mp,"w",newline="") as f:
+        fields=["layer","item_id","measure","unit","measurement_semantics","note"]
+        wri=csv.DictWriter(f,fieldnames=fields); wri.writeheader()
+        for idx,(w,h) in enumerate(sizes):
+            wri.writerow({"layer":f"D-{w}x{h}","item_id":f"TOWER-{idx+1}","measure":"area","unit":"m2","measurement_semantics":"developed_surface_area_calculated","note":"tower riser"})
+    tower=duct_area.calculate(dx,mp)
+    check("120-floor / 1,200-run stress: ten sizes calculated",len(tower)==10 and all(abs(float(x["centerline_length_m"])-1200)<1e-9 for x in tower))
+    check("120-floor stress: total developed area independently sums",abs(sum(float(x["qty"]) for x in tower)-sum(2*(w+h)/1000*1200 for w,h in sizes))<1e-6)
+print("RESULT: 11/11 duct-area adversarial checks passed")
