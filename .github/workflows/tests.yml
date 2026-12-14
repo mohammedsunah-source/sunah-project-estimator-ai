@@ -59,6 +59,7 @@ jobs:
           python tests/test_v1110_hardening.py
           python tests/test_hallucination_hardening_v1107.py
           python -m unittest discover -s tests -p 'test_drawing_reader.py'
+          python -m unittest discover -s tests -p 'test_reconciliation_evidence_gate.py'
           python tests/stress_20000_offers.py 20000
       - name: Verify package metadata and compile
         shell: bash
