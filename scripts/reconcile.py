@@ -10,6 +10,7 @@ use the contract/BOQ-preamble value when one exists.
 Statuses: Matched - tolerance screen | Review Required | Unit mismatch |
           Potential missing BOQ item | Potential drawing omission | BOQ qty missing
 Original BOQ rows are never modified. Duplicate IDs are reported, not merged.
+Item IDs are matched after trimming surrounding whitespace only (case is significant).
 """
 import argparse, csv, sys, math, re, os
 from collections import Counter
@@ -65,6 +66,10 @@ def main():
     ]:
         if rows and not required.issubset(rows[0].keys()):
             raise SystemExit(f"{label} CSV missing required columns: {sorted(required - set(rows[0].keys()))}")
+    # Stray spaces from spreadsheet exports must not turn one item into a false
+    # "omission" plus a false "missing BOQ item". Only outer whitespace is trimmed.
+    for rows in (boq, tk):
+        for r in rows: r["item_id"] = (r.get("item_id") or "").strip()
     dup = {k for k, n in Counter(r["item_id"] for r in boq).items() if n > 1}
     tkd = {}
     for r in tk: tkd.setdefault(r["item_id"], []).append(r)
@@ -90,7 +95,7 @@ def main():
             # A numeric cell is not sufficient evidence: honor explicit rejection
             # and mapping-review states emitted by the takeoff stage.
             rejected_markers = ("rejected", "unverified", "partial", "not measured",
-                                "unsupported", "failed", "mapping-dependent")
+                                "unsupported", "failed", "mapping-dependent", "hold"
             if source_status and any(marker in source_status.lower() for marker in rejected_markers):
                 row.update(status="Drawing measurement not accepted",
                            action=f"Takeoff status is '{source_status}'; resolve its review/rejection before comparison")
