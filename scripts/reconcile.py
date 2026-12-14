@@ -81,28 +81,49 @@ def main():
         elif len(t) > 1:
             row.update(status="Multiple takeoff rows", action="Merge or clarify takeoff rows")
         else:
-            t = t[0]; dq = num(t["qty"]); row.update(drawing_unit=t["unit"], drawing_qty=t["qty"], evidence=t.get("evidence", ""))
-            boq_unit = canonical_unit(r["unit"])
-            takeoff_unit = canonical_unit(t["unit"])
-            if not boq_unit or not takeoff_unit or boq_unit != takeoff_unit:
-                row.update(status="Unit mismatch", action="Apply a documented conversion; do not compare raw numbers")
-            elif dq is None:
-                row.update(status="Drawing qty invalid/missing", action="Takeoff quantity must be finite numeric")
-            elif dq < 0:
-                row.update(status="Negative drawing quantity", action="Resolve invalid negative quantity")
-            elif bq is None:
-                row.update(status="BOQ qty missing", action="Confirm finite numeric BOQ quantity")
-            elif bq < 0:
-                row.update(status="Negative BOQ quantity", action="Resolve invalid negative quantity")
-            elif bq == 0:
-                row.update(status="Zero BOQ quantity", action="Confirm zero quantity; percentage variance is undefined")
+            t = t[0]
+            row["evidence"] = t.get("evidence", "")
+            source_status = str(t.get("status", "") or "").strip()
+            semantics = str(t.get("measurement_semantics", "") or "").strip().lower()
+            measure = str(t.get("measure", "") or "").strip().lower()
+
+            # A numeric cell is not sufficient evidence: honor explicit rejection
+            # and mapping-review states emitted by the takeoff stage.
+            rejected_markers = ("rejected", "unverified", "partial", "not measured",
+                                "unsupported", "failed", "mapping-dependent")
+            if source_status and any(marker in source_status.lower() for marker in rejected_markers):
+                row.update(status="Drawing measurement not accepted",
+                           action=f"Takeoff status is '{source_status}'; resolve its review/rejection before comparison")
+            # A closed DXF polygon's geometric area is not automatically duct
+            # developed sheet area. Never compare it under that semantic label.
+            elif measure == "area" and semantics in {"developed_surface_area", "duct_developed_area",
+                                                       "developed_sheet_area"}:
+                row.update(status="Measurement semantics mismatch",
+                           action="DXF polygon area is not proof of duct developed area; use perimeter × centerline length and account for fittings separately")
             else:
-                v = (dq - bq) / bq * 100
-                row["variance_pct"] = f"{v:+.2f}"
-                if abs(v) <= a.tolerance:
-                    row.update(status="Matched - tolerance screen", action="Confirm spec/unit/system boundary")
+                row.update(drawing_unit=t["unit"], drawing_qty=t["qty"])
+                dq = num(t["qty"])
+                boq_unit = canonical_unit(r["unit"])
+                takeoff_unit = canonical_unit(t["unit"])
+                if not boq_unit or not takeoff_unit or boq_unit != takeoff_unit:
+                row.update(status="Unit mismatch", action="Apply a documented conversion; do not compare raw numbers")
+                elif dq is None:
+                    row.update(status="Drawing qty invalid/missing", action="Takeoff quantity must be finite numeric")
+                elif dq < 0:
+                    row.update(status="Negative drawing quantity", action="Resolve invalid negative quantity")
+                elif bq is None:
+                    row.update(status="BOQ qty missing", action="Confirm finite numeric BOQ quantity")
+                elif bq < 0:
+                    row.update(status="Negative BOQ quantity", action="Resolve invalid negative quantity")
+                elif bq == 0:
+                    row.update(status="Zero BOQ quantity", action="Confirm zero quantity; percentage variance is undefined")
                 else:
-                    row.update(status="Review Required", action=f"Outside ±{a.tolerance:g}% screen: engineer review")
+                    v = (dq - bq) / bq * 100
+                    row["variance_pct"] = f"{v:+.2f}"
+                    if abs(v) <= a.tolerance:
+                        row.update(status="Matched - tolerance screen", action="Confirm spec/unit/system boundary")
+                    else:
+                        row.update(status="Review Required", action=f"Outside ±{a.tolerance:g}% screen: engineer review")
         out.append(row)
     for i, t in tkd.items():
         if i not in boq_ids:
