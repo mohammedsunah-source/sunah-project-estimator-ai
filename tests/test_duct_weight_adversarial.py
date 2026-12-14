@@ -10,7 +10,7 @@ def check(name, condition):
     (passed if condition else failed).append(name)
     print(("PASS " if condition else "FAIL ")+name)
 def base_row():
-    return {"item_id":"D-1","layer":"D-800x500","qty":"26","centerline_length_m":"10","perimeter_m":"2.6","duct_shape":"rect","max_dimension_mm":"800","pressure_class":"2 in wg","material":"galvanized_steel","material_grade":"G90","status":"Calculated from tag — engineer review required"}
+    return {"item_id":"D-1","layer":"D-800x500","qty":"26","centerline_length_m":"10","perimeter_m":"2.6","duct_shape":"rect","max_dimension_mm":"800","pressure_class":"2 in wg","material":"galvanized_steel","material_grade":"G90","status":"Calculated from tag — engineer review required","basis":"centerline_length × perimeter"}
 def valid_schedule():
     return {"standard":{"title":"SMACNA HVAC Duct Construction Standards — Metal and Flexible","edition":"Project-adopted edition, checked against licensed copy","source_document":"Engineer-controlled licensed standard copy","source_page":"Verified page 1","verified_by":"QA engineer declaration","verified_on":"2026-12-14"},
       "rules":[{"shape":"rect","pressure_class":"2 in wg","material":"galvanized_steel","material_grade":"G90","max_dimension_min_mm":0.1,"max_dimension_max_mm":1000,"thickness_mm":0.8,"density_kg_m3":7850,"table_ref":"Engineer-verified table reference"}]}
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as d:
         row=base_row(); mutate(row); aa,ss,oo=fixture(d,[row])
         z=duct_weight.run(aa,ss,oo)[0]
         check(label,z["sheet_mass_kg"]=="")
-    round_row={"item_id":"R-1","layer":"D-500","qty":str(3.141592653589793*0.5*10),"centerline_length_m":"10","perimeter_m":str(3.141592653589793*0.5),"duct_shape":"round","max_dimension_mm":"500","pressure_class":"2 in wg","material":"galvanized_steel","material_grade":"G90","status":"Calculated"}
+    round_row={"item_id":"R-1","layer":"D-500","qty":str(3.141592653589793*0.5*10),"centerline_length_m":"10","perimeter_m":str(3.141592653589793*0.5),"duct_shape":"round","max_dimension_mm":"500","pressure_class":"2 in wg","material":"galvanized_steel","material_grade":"G90","status":"Calculated from tag — engineer review required","basis":"centerline_length × perimeter"}
     round_rule={"shape":"round","pressure_class":"2 in wg","material":"galvanized_steel","material_grade":"G90","max_dimension_min_mm":0.1,"max_dimension_max_mm":1000,"thickness_mm":0.8,"density_kg_m3":7850,"table_ref":"Round duct verified reference"}
     sch=valid_schedule(); sch["rules"]=[round_rule]
     aa,ss,oo=fixture(d,[round_row],sch); z=duct_weight.run(aa,ss,oo)[0]
