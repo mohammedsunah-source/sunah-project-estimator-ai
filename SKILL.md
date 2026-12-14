@@ -176,6 +176,10 @@ Apply those procedures only when the requested scope requires them. Preserve the
 
 Follow the complete measurement, sheet-metal conversion, quantity allowance, labour productivity, price normalization, TBE/CBE, MEP cost-completeness, reconciliation, and confidence procedures in `references/estimating-methodology.md`. This file is the single source of detailed estimating methodology; do not duplicate its formulas or detailed criteria here. Preserve contract precedence, original BOQ units/quantities, traceable evidence, and explicit `Assumed` / `Pending input` labels.
 
+### Developed duct surface-area takeoff (DXF)
+
+For duct BOQ items measured in m², use `scripts/duct_area.py` and mapping semantic `developed_surface_area_calculated`. Straight rectangular duct area = `2 × (W + H) × centerline_length`; round duct area = `π × D × centerline_length`. Read dimensions only from an explicit duct layer tag or explicit mapping fields (`width_mm`, `height_mm`, `diameter_mm`); never infer dimensions from polygon geometry. Require known `$INSUNITS` (or an explicitly approved `--units-per-m` override). Duplicate centerline entities are suppressed using the existing DXF geometry key. INSERT fitting blocks are excluded from straight-run area and disclosed for separate measurement. Missing sizes remain Unmeasured; unsupported entities remain Partial. This initial implementation does not quantify transitions, elbows, branches, insulation, or wastage; keep them as separate measured or pending items. Output status remains `Calculated from tag — engineer review required`, never verified. Sheet thickness/gauge and mass require the project specification and material density; do not infer them from duct dimensions.
+
 For engineered/package equipment, apply the equipment-selection technical review checklist in the methodology before treating a quotation as technically compliant.
 
 ## 9. First response for a new project
