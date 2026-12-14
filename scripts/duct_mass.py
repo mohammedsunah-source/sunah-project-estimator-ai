@@ -84,6 +84,7 @@ def load_table(path):
         shape = row["shape"].strip().casefold()
         if shape not in {"rectangular", "rect", "round", "circular"}:
             raise ValueError(f"{path}:{i}: unsupported shape.")
+        row["shape"] = "rectangular" if shape in {"rectangular", "rect"} else "round"
         lo = number(row["min_dimension_mm"], "min_dimension_mm")
         hi = number(row["max_dimension_mm"], "max_dimension_mm")
         thick = number(row["thickness_mm"], "thickness_mm", positive=True)
@@ -112,10 +113,15 @@ def duct_shape_and_dimension(row):
         diameter = number(dia, "diameter_mm", positive=True)
         if width or height:
             raise ValueError("conflicting circular and rectangular duct dimensions.")
-        return "round", diameter
+        shape = "round"
+        if (row.get("duct_shape") or "").strip() and row["duct_shape"].strip().casefold() not in {"round", "circular"}:
+            raise ValueError("duct_shape conflicts with diameter_mm.")
+        return shape, diameter
     if width and height:
         w = number(width, "width_mm", positive=True)
         h = number(height, "height_mm", positive=True)
+        if (row.get("duct_shape") or "").strip() and row["duct_shape"].strip().casefold() not in {"rect", "rectangular"}:
+            raise ValueError("duct_shape conflicts with width_mm/height_mm.")
         return "rectangular", max(w, h)
     return None, None
 
