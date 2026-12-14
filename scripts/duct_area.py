@@ -51,8 +51,9 @@ def perimeter(shape, dims_mm):
     return math.pi * dims_mm[0] / 1000.0
 
 def safe_csv_value(value):
-    if isinstance(value, str) and value.lstrip(" \\t\\r\\n").startswith(("=", "+", "-", "@")):
+    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
         return "'" + value
+    return value
 
 def calculate(path, mapping_path, units_per_m=None):
     header, entities = dxf.parse(path)
