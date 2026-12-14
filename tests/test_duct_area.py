@@ -56,4 +56,4 @@ with tempfile.TemporaryDirectory() as d:
     fixture(dx,4,line("DUCT-MAIN",0,0,10000,0)); mapping(mp,"DUCT-MAIN",width_mm="800",height_mm="500")
     r=duct_area.calculate(dx,mp)[0]
     check("explicit mapping dimensions accepted",abs(float(r["qty"])-26)<1e-9)
-print("RESULT: 8/8 duct-area adversarial checks passed")
+print("RESULT: 9/9 duct-area adversarial checks passed")
