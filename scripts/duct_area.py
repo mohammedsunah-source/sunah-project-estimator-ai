@@ -50,6 +50,10 @@ def perimeter(shape, dims_mm):
         return 2.0 * (w + h) / 1000.0
     return math.pi * dims_mm[0] / 1000.0
 
+def safe_csv_value(value):
+    if isinstance(value, str) and value.lstrip(" \\t\\r\\n").startswith(("=", "+", "-", "@")):
+        return "'" + value
+
 def calculate(path, mapping_path, units_per_m=None):
     header, entities = dxf.parse(path)
     scale, unit_name = dxf.scale(header, units_per_m)
@@ -121,7 +125,8 @@ def main():
         print(str(e),file=sys.stderr); return 2
     cols=["item_id","layer","measure","measurement_semantics","unit","duct_shape","max_dimension_mm","width_mm","height_mm","diameter_mm","centerline_length_m","perimeter_m","qty","basis","status","evidence"]
     with open(a.o,"w",encoding="utf-8",newline="") as fh:
-        w=csv.DictWriter(fh,fieldnames=cols,extrasaction="ignore"); w.writeheader(); w.writerows(rows)
+        w=csv.DictWriter(fh,fieldnames=cols,extrasaction="ignore"); w.writeheader()
+        for row in rows: w.writerow({k:safe_csv_value(v) for k,v in row.items()})
     print(f"Wrote {len(rows)} duct-area rows to {a.o}")
     return 0
 
