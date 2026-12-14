@@ -1,7 +1,7 @@
 # SUNAH Project Estimator AI — ChatGPT Engineering Context
 
 Last updated: 2026-12-11
-Current release: v1.12.0 (the v1.10.8 findings below are kept as history)
+Current release: v1.13.0 (the v1.10.8 findings below are kept as history)
 Primary branch: main
 Latest verified CI commit: 891eb4b1562031f07058c258430a4102ff421719
 Latest verified GitHub Actions run: https://github.com/mohammedsunah-source/sunah-project-estimator-ai/actions/runs/48722648017
@@ -136,4 +136,4 @@ Do not quote the earlier 10.93-second local stress result as the latest CI timin
 
 ## Release note
 
-The current repository release is v1.12.0; see `releases/v1.12.0/CHANGELOG.md`. CI status is shown on the repository's Actions page. This is a software test status, not an engineering certification or warranty of quantity, estimate, procurement, or code-compliance accuracy.
+The current repository release is v1.13.0; see `releases/v1.13.0/CHANGELOG.md`. CI status is shown on the repository's Actions page. This is a software test status, not an engineering certification or warranty of quantity, estimate, procurement, or code-compliance accuracy.

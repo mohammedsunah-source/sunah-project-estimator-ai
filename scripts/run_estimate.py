@@ -68,6 +68,7 @@ def main(argv=None):
     ap.add_argument("--sheet", help="worksheet name for an .xlsx BOQ (default: first sheet)")
     ap.add_argument("--dxf", help="drawing: DXF (or IFC for the inventory only). PDF drawings are not accepted")
     ap.add_argument("--mapping", help="layer mapping CSV for dxf_takeoff.py")
+    ap.add_argument("--risers", help="approved vertical-run schedule for the layer takeoff (dxf_takeoff.py --risers)")
     ap.add_argument("--duct-mapping", help="duct mapping CSV for duct_area.py")
     ap.add_argument("--fittings", help="approved duct fittings table")
     ap.add_argument("--material-specs", help="approved duct material specifications (duct_mass.py)")
@@ -81,7 +82,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     problems = []
-    inputs = {k: getattr(a, k) for k in ("boq", "dxf", "mapping", "duct_mapping", "fittings", "material_specs",
+    inputs = {k: getattr(a, k) for k in ("boq", "dxf", "mapping", "risers", "duct_mapping", "fittings", "material_specs",
                                          "smacna_lookup", "quotations", "suppliers") if getattr(a, k)}
     for name, path in inputs.items():
         if not os.path.isfile(path):
@@ -96,6 +97,8 @@ def main(argv=None):
         problems.append("--mapping/--duct-mapping need --dxf")
     if (a.material_specs or a.smacna_lookup) and not (a.material_specs and a.smacna_lookup and a.duct_mapping):
         problems.append("duct mass needs --duct-mapping, --material-specs and --smacna-lookup together")
+    if a.risers and not a.mapping:
+        problems.append("--risers needs --dxf and --mapping")
     if a.fittings and not a.duct_mapping:
         problems.append("--fittings needs --duct-mapping")
     if a.suppliers and not a.quotations:
@@ -169,6 +172,7 @@ def main(argv=None):
         args = ["takeoff", a.dxf, a.mapping, "-o", out("03_takeoff.csv")]
         if a.units_per_m: args += ["--units-per-m", str(a.units_per_m)]
         if a.encoding: args += ["--encoding", a.encoding]
+        if a.risers: args += ["--risers", a.risers]
         if run("Layer takeoff", "dxf_takeoff.py", args, out("03_takeoff.csv")):
             takeoff = out("03_takeoff.csv")
     else:

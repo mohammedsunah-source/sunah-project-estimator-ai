@@ -1,6 +1,6 @@
 # SUNAH Project Estimator AI
 
-**Current editable source version:** v1.12.0 (see the version field in [SKILL.md](SKILL.md)).
+**Current editable source version:** v1.13.0 (see the version field in [SKILL.md](SKILL.md)).
 
 A traceable MEP estimating and procurement skill for BOQ validation, DXF quantity takeoff, drawing-to-BOQ reconciliation, supplier quotation review, commercial comparison, material submittals, and estimate reporting.
 
@@ -64,7 +64,7 @@ The complete editable source tree is already present at the repository root:
 - [`tests/`](tests/) — regression, adversarial, stress, and drawing-reader integration tests.
 - [`references/`](references/), [`templates/`](templates/), [`examples/`](examples/), and [`docs/`](docs/) — engineering methods, input templates, fixtures, and repository documentation.
 
-The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.12.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
+The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.13.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
 
 ## Drawing readers
 
@@ -77,6 +77,8 @@ See [drawing format support and safety contract](docs/DRAWING_FORMAT_SUPPORT.md)
 `scripts/duct_area.py` calculates developed surface area from duct perimeter × centerline length for supported straight duct segments. `scripts/duct_mass.py` calculates theoretical sheet-metal mass only when approved material specifications and an approved SMACNA gauge lookup are supplied. The lookup templates are intentionally not populated with guessed standard values.
 
 Duct sizes can also come from the drawing's own size labels: set `size_source=text_labels`, `label_layer` and `label_max_distance_mm` in the duct mapping. Each centerline takes the nearest `800x500` / `Ø400` label within that distance — TEXT/MTEXT, the arrowhead of a MLEADER or LEADER, or a size attribute of a tag block (block-content leaders without text are reported, not read); results are grouped per size (`ITEM@800x500`), and centerlines with no label or with conflicting nearby labels are reported as `ITEM@UNSIZED` without area. Duct fitting blocks are reported as separate `ITEM@FIT:<block>` rows with their count; their area is calculated only from an approved table passed with `--fittings` (format in `templates/duct_fittings_template.csv`).
+
+Since v1.13.0: set `label_system` (SA/RA/EA/FA/OA/TA) in the duct mapping so that size labels of other air systems are ignored; parallel lines spaced at a duct dimension written on the drawing are held as a possible double-line drawing; diffuser linework inside closed outlines is excluded and disclosed. Plan length rows from `dxf_takeoff.py` state that vertical runs are not included; add them with `--risers` and an approved schedule (`templates/vertical_run_schedule_template.csv`). IFC pipe/duct lengths from Revit property sets are used only when they match the segment geometry. See [`releases/v1.13.0/CHANGELOG.md`](releases/v1.13.0/CHANGELOG.md).
 
 Duct size tags in layer names must be millimetres with 3–4 digits (`D-800x500`, `D-500`, `DUCT-Ø450`); anything else, including inch sizes, is given explicitly in the mapping (`width_mm`, `height_mm`, `diameter_mm`). A layer whose geometry looks like a duct drawn by its two edges (parallel overlapping lines offset by a duct dimension) is held instead of measured, unless the mapping declares `duct_representation=centerline`.
 
