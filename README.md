@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/sunah-banner.png" alt="SUNAH Project Estimator AI" width="820"></p>
+
 # SUNAH Project Estimator AI
 
 **Current editable source version:** v1.13.0 (see the version field in [SKILL.md](SKILL.md)).
