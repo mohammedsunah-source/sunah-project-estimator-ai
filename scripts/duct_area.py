@@ -101,8 +101,11 @@ def calculate(path, mapping_path, units_per_m=None):
             if fitting_count: notes.append(f"{fitting_count} INSERT fitting/block instances excluded; measure separately")
             status = "Calculated from tag — engineer review required"
             if unsupported: status = "Partial — review; unsupported geometry excluded"
+            if length_m <= 0:
+                qty = ""
+                status = "Unmeasured — no supported centerline geometry"
             common = {"width_mm": vals[0] if shape=="rect" else "", "height_mm": vals[1] if shape=="rect" else "", "diameter_mm": vals[0] if shape=="round" else "",
-                      "centerline_length_m": round(length_m,6), "perimeter_m": round(p,6), "qty": round(qty,6),
+                      "centerline_length_m": round(length_m,6), "perimeter_m": round(p,6), "qty": round(qty,6) if qty != "" else "",
                       "basis":"centerline_length × perimeter", "status":status,
                       "evidence":f"{path}:{layer}; $INSUNITS={unit_name}; size_source={size_source}; fitting_blocks_excluded={fitting_count}; {'; '.join(notes)}"}
             rows.append({**row, **common})
