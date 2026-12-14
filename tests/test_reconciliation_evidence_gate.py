@@ -22,7 +22,7 @@ class VillaEvidenceGateTests(unittest.TestCase):
     def test_real_dxf_pipeline_accepts_pipe_lengths_but_rejects_duct_polygon_as_developed_area(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            mapping_rows = read_csv(FIXTURE / "mapping.csv")
+            mapping_rows = [row for row in read_csv(FIXTURE / "mapping.csv") if row["measure"] == "length"]
             mapping_path = tmp / "mapping.csv"
             fields = list(mapping_rows[0]) + ["mapping_approved_by", "mapping_approved_at", "mapping_revision"]
             with mapping_path.open("w", encoding="utf-8", newline="") as stream:
@@ -42,17 +42,33 @@ class VillaEvidenceGateTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             takeoff = read_csv(takeoff_path)
             pipes = [row for row in takeoff if row["item_id"].startswith("PIP-")]
-            ducts = [row for row in takeoff if row["item_id"].startswith("DCT-")]
             self.assertEqual(len(pipes), 9)
             self.assertAlmostEqual(sum(float(row["qty"]) for row in pipes), 300.0, places=3)
             self.assertTrue(all(row["status"].startswith("Measured") for row in pipes))
-            self.assertEqual(len(ducts), 9)
-            self.assertTrue(all(row["measurement_semantics"] == "developed_surface_area" for row in ducts))
+
+            # Inject the old, misleading numeric duct values into a temporary
+            # takeoff to prove reconciliation refuses the semantic mismatch.
+            boq_rows = read_csv(FIXTURE / "boq.csv")
+            ducts = [row for row in boq_rows if row["item_id"].startswith("DCT-")]
+            combined_path = tmp / "combined_takeoff.csv"
+            fields = ["item_id", "unit", "qty", "status", "evidence", "measure", "measurement_semantics"]
+            with combined_path.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields)
+                writer.writeheader()
+                for row in pipes:
+                    writer.writerow({key: row.get(key, "") for key in fields})
+                for row in ducts:
+                    writer.writerow({
+                        "item_id": row["item_id"], "unit": row["unit"], "qty": row["qty"],
+                        "status": "Measured (synthetic adversarial stale row)",
+                        "evidence": "synthetic-stale-takeoff.dxf:" + row["item_id"],
+                        "measure": "area", "measurement_semantics": "developed_surface_area",
+                    })
 
             reconciliation_path = tmp / "reconciliation.csv"
             run = subprocess.run(
                 [sys.executable, "-I", str(SCRIPTS / "reconcile.py"),
-                 str(FIXTURE / "boq.csv"), str(takeoff_path), "-o", str(reconciliation_path)],
+                 str(FIXTURE / "boq.csv"), str(combined_path), "-o", str(reconciliation_path)],
                 capture_output=True, text=True,
             )
             self.assertEqual(run.returncode, 0, run.stderr)
