@@ -83,6 +83,7 @@ Whenever duct surface area is measured from drawings or schedules, the estimator
 - Record the exact standard title, edition, table/figure identifier, row/column or selection criteria, and any applicable notes used for every thickness selection. Verify these against a legitimate copy of the standard; never fabricate clause or table references.
 - If the contract specification, project pressure class, material, or required selection input is missing, flag the item as pending engineering clarification. Do not silently assume a pressure class or claim compliance.
 - If project specifications impose stricter requirements than the referenced standard, identify the governing requirement and document the resolution.
+- Use `scripts/duct_mass.py` with `templates/duct_material_specs.csv` and `templates/smacna_gauge_lookup.csv` for the evidence-gated thickness/gauge and theoretical net sheet-mass stage. Match by SMACNA edition, material and grade, pressure class (Pa), construction type, duct shape, and dimension interval. Only a single exact approved row may be used; never interpolate, infer, or fall back to a generic gauge.
 
 ### 6.3 Sheet-metal weight calculation
 - Calculate base sheet-metal mass from the measured developed surface area, selected actual thickness, and verified material density:
