@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q '^version: 1.10.8$' SKILL.md
+          grep -q '^version: 1.10.9$' SKILL.md
           python -m compileall -q scripts tests
 
   legacy-hostile-harness:
