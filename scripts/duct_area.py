@@ -104,7 +104,8 @@ def calculate(path, mapping_path, units_per_m=None):
             if length_m <= 0:
                 qty = ""
                 status = "Unmeasured — no supported centerline geometry"
-            common = {"width_mm": vals[0] if shape=="rect" else "", "height_mm": vals[1] if shape=="rect" else "", "diameter_mm": vals[0] if shape=="round" else "",
+            common = {"duct_shape": "rectangular" if shape=="rect" else "round", "max_dimension_mm": max(vals),
+                      "width_mm": vals[0] if shape=="rect" else "", "height_mm": vals[1] if shape=="rect" else "", "diameter_mm": vals[0] if shape=="round" else "",
                       "centerline_length_m": round(length_m,6), "perimeter_m": round(p,6), "qty": round(qty,6) if qty != "" else "",
                       "basis":"centerline_length × perimeter", "status":status,
                       "evidence":f"{path}:{layer}; $INSUNITS={unit_name}; size_source={size_source}; fitting_blocks_excluded={fitting_count}; {'; '.join(notes)}"}
@@ -118,7 +119,7 @@ def main():
     try: rows=calculate(a.dxf,a.mapping,a.units_per_m)
     except (ValueError, SystemExit) as e:
         print(str(e),file=sys.stderr); return 2
-    cols=["item_id","layer","measure","measurement_semantics","unit","width_mm","height_mm","diameter_mm","centerline_length_m","perimeter_m","qty","basis","status","evidence"]
+    cols=["item_id","layer","measure","measurement_semantics","unit","duct_shape","max_dimension_mm","width_mm","height_mm","diameter_mm","centerline_length_m","perimeter_m","qty","basis","status","evidence"]
     with open(a.o,"w",encoding="utf-8",newline="") as fh:
         w=csv.DictWriter(fh,fieldnames=cols,extrasaction="ignore"); w.writeheader(); w.writerows(rows)
     print(f"Wrote {len(rows)} duct-area rows to {a.o}")
