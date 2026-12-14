@@ -106,7 +106,7 @@ def main():
                 boq_unit = canonical_unit(r["unit"])
                 takeoff_unit = canonical_unit(t["unit"])
                 if not boq_unit or not takeoff_unit or boq_unit != takeoff_unit:
-                row.update(status="Unit mismatch", action="Apply a documented conversion; do not compare raw numbers")
+                    row.update(status="Unit mismatch", action="Apply a documented conversion; do not compare raw numbers")
                 elif dq is None:
                     row.update(status="Drawing qty invalid/missing", action="Takeoff quantity must be finite numeric")
                 elif dq < 0:
