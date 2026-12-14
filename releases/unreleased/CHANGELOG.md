@@ -40,19 +40,65 @@ is intentionally unchanged; assign a release number when this branch is merged.
   `duct_representation=centerline` in the mapping; the declaration is reported in the evidence.
   Held rows never reach `duct_mass.py`.
 
+## Second review round (realistic inputs) — `tests/test_review_round2.py`, `tests/test_examples_reproducible.py`
+
+### Duct developed area (`scripts/duct_area.py`)
+- Closed polylines were measured as if their perimeter were a centerline. In the villa example
+  a 100 × 2.6 m closed rectangle on layer `D-800x500` became a 205.2 m run (533.5 m² instead
+  of 260 m²). Closed outlines are now excluded and disclosed; a layer with outlines only is
+  `Unmeasured`, a mixed layer is `Partial — review` (and never reaches `duct_mass.py`).
+
+### BOQ screening (`scripts/boq_validate.py`)
+- Multi-level BOQs no longer produce false "Total arithmetic" errors: a subtotal is accepted
+  when it equals the line amounts since any earlier total row (sub-section totals followed by a
+  section total). A grand total must still equal all line amounts.
+- Arabic grand-total phrases (`المجموع الكلي`, `المجموع العام`, `الإجمالي الكلي`, ...) are
+  recognised as grand totals.
+- A row with an item ID whose description starts with "Total" (e.g. "Total station survey")
+  is screened as a line item (INFO note) instead of being swallowed as a subtotal.
+
+### DXF takeoff (`scripts/dxf_takeoff.py`)
+- One invalid mapping row no longer discards the whole takeoff. Each invalid row is written as
+  `Rejected — invalid mapping row` with its reason; valid rows are measured; the command still
+  prints every error and exits with code 2.
+
+### Reconciliation (`scripts/reconcile.py`)
+- An item drawn on several layers (e.g. one per floor) is summed when every row is accepted,
+  numeric, non-negative, in one canonical unit with one measure/semantics, and from distinct
+  layers. The action text names the summed layers. Otherwise "Multiple takeoff rows" is kept,
+  now with the specific reason.
+
+### Drawing intake (`scripts/drawing_reader.py`)
+- Annotation is counted under `coverage.annotation`, not as extracted geometry; the extraction
+  ratio is over measurable entities (a drawing that was 82 % text reported 100 %).
+- Fixed reader limitations moved to `limitations`; `warnings` now holds file-specific findings
+  (e.g. INSERT blocks present), so `complete` is reachable.
+- CIRCLE is reported as a count with its radius (as in `dxf_takeoff.py`), not as a circumference
+  length.
+
+### Commercial workbook (`scripts/build_workbook.py`)
+- A blocker message contained `;`, the separator of the blocker list, splitting one reason
+  into two in reports.
+
+### Examples
+- New CI test re-runs both examples with the current scripts. The simulation README no longer
+  calls its stored files the exact current outputs or the mapping "engineer-approved"; it states
+  what is historical and what reproduces. The villa README records why its duct layers stay
+  unmeasured.
+
 ## Validation (local, this branch)
 - All existing suites pass unchanged, including the legacy hostile harness and the
   20,000-offer stress test.
 - New `tests/test_critique_fixes.py`: 29/29 passed (18 of its checks fail against the
   previous code, confirming they detect the original defects).
-- Example projects (villa, simulation v1.7.2, public CC0 fixture): takeoff and
+- Second round: `tests/test_review_round2.py` 21/21 and `tests/test_examples_reproducible.py`
+  11/11 passed; against the previous code they fail (12 failed checks, and both scripts stop
+  on missing output files or report fields).
+- Example projects (villa, simulation v1.7.2, public CC0 fixture): first-round takeoff and
   reconciliation outputs are byte-identical before and after for the mapping rows the
   takeoff tool accepts.
 
 ## Known, not changed here
-- The example `mapping.csv` files contain duct `area` rows that `dxf_takeoff.py` rejects
-  (they are intended for `duct_area.py`); running the whole mapping through the takeoff
-  tool fails before and after this change.
 - Contiguous SMACNA lookup intervals that share a boundary (e.g. 0–750 and 750–1500) still
   return "ambiguous" at the shared value; transcribe non-overlapping intervals.
 - `import-source.yml` still pushes directly to `main`; shared helpers (`num`, `safe_text`,

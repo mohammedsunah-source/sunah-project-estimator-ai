@@ -213,7 +213,7 @@ def main():
         if freight is None or freight < 0: blockers.append("freight missing/invalid/negative")
         freight_basis = r["freight_basis"].strip()
         if freight_basis != "Supplier quoted":
-            blockers.append("freight basis is not supplier-quoted; estimate cannot qualify for LOWEST supplier quote")
+            blockers.append("freight basis is not supplier-quoted - an estimate cannot qualify for LOWEST supplier quote")
         if not r["freight_source"].strip(): blockers.append("freight evidence source missing")
         if not r["freight_date"].strip(): blockers.append("freight evidence date missing")
         if not r["freight_publisher"].strip(): blockers.append("freight publisher missing")

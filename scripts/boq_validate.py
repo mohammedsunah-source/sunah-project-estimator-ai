@@ -9,6 +9,12 @@ Optional columns: description, rate (unit_rate), amount (total, line_total), sys
 Checks (screening only - the BOQ is never modified, nothing is "corrected"):
   ERROR  duplicate item IDs; missing/non-numeric/negative qty on a priced-looking row;
          missing unit; qty x rate != amount; subtotal / grand-total arithmetic mismatch
+         (a subtotal is accepted when it equals the line amounts since ANY earlier total row,
+         so multi-level BOQs - sub-section totals followed by a section total - are supported;
+         a grand total must equal all line amounts)
+Total rows: a row is a total when its item ID is a total phrase, or its description is a
+total phrase and it has no item ID. A row WITH an item ID whose description merely starts
+with "Total..." (e.g. "Total station survey") is screened as a normal line item.
   ERROR  unrecognised unit (mandatory user clarification before affected-line pricing/conversion/reconciliation)
   WARN   zero qty; missing item ID; same description measured in
          different unit families; possible duplicate items under different IDs
@@ -36,6 +42,7 @@ UNIT_TO_FAMILY.update({canonical: canonical for canonical in __import__("unit_re
 PROV = re.compile(r"provisional|prov\.?\s*sum|\bpc\s*sum\b|prime\s*cost|allowance|مبلغ مقطوع|مخصص", re.I)
 SUBTOTAL = re.compile(r"^\s*(sub[\s-]*total|grand\s*total|total|carried\s+(forward|to)|brought\s+forward|المجموع|الإجمالي|اجمالي|إجمالي)(?![A-Za-z])", re.I)
 DASHES = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-"})
+GRAND = re.compile(r"grand|الإجمالي\s+العام|إجمالي\s+عام|اجمالي\s+عام|الاجمالي\s+العام|المجموع\s+الكلي|المجموع\s+العام|الإجمالي\s+الكلي|الاجمالي\s+الكلي|إجمالي\s+كلي|اجمالي\s+كلي", re.I)
 def norm_id(s): return re.sub(r"\s+", "", s.translate(DASHES)).upper()
 
 THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
@@ -105,21 +112,34 @@ def main():
         add("", "", "ERROR", "Duplicate column header", f"'{h}' appears {hl.count(h)} times; only the last column is read - fix the file")
 
     seen = {}; keyseen = {}; desc_units = {}; spellings = {}
-    run_sum = 0.0; all_sum = 0.0; n_lines = 0
+    # Prefix sums of line amounts; a total row may close any window that starts right
+    # after an earlier total row (or at the first line), which covers nested sections.
+    prefix = [0.0]; boundaries = [0]; n_lines = 0
     for n, r in enumerate(rows, start=2):
         iid, desc, unit, qs = g(r, "item_id"), g(r, "description"), g(r, "unit"), g(r, "qty")
         rate, amt = num(g(r, "rate")), num(g(r, "amount"))
         # subtotal / total rows
         if None in r and any((c or "").strip() for c in (r.get(None) or [])):
             add(n, iid, "WARN", "Extra cells", "row has more cells than the header - columns may be shifted; values beyond the header were ignored")
-        if (SUBTOTAL.match(desc) or SUBTOTAL.match(iid)) and not (unit and qs):
+        total_like = bool(SUBTOTAL.match(iid) or (SUBTOTAL.match(desc) and not iid))
+        if total_like and not (unit and qs):
             if col["amount"] and amt is not None:
-                grand = bool(re.search(r"grand|الإجمالي العام", desc + iid, re.I))
-                expect = all_sum if grand else run_sum
-                if abs(expect - amt) > a.amount_tol + 1e-6 * abs(amt):
-                    add(n, iid, "ERROR", "Total arithmetic", f"stated {'grand total' if grand else 'subtotal'} {fmt(amt)} vs sum of line amounts {fmt(expect)} (difference {fmt(amt-expect)})")
-                if not grand: run_sum = 0.0
+                tol = a.amount_tol + 1e-6 * abs(amt)
+                grand = bool(GRAND.search(desc + " " + iid))
+                here = len(prefix) - 1
+                if grand:
+                    expect = prefix[here]
+                    if abs(expect - amt) > tol:
+                        add(n, iid, "ERROR", "Total arithmetic", f"stated grand total {fmt(amt)} vs sum of all line amounts {fmt(expect)} (difference {fmt(amt-expect)})")
+                else:
+                    windows = [prefix[here] - prefix[b] for b in boundaries]
+                    if not any(abs(w - amt) <= tol for w in windows):
+                        expect = windows[-1]
+                        add(n, iid, "ERROR", "Total arithmetic", f"stated subtotal {fmt(amt)} vs sum of line amounts since the previous total {fmt(expect)} (difference {fmt(amt-expect)}); it also matches no larger section window")
+                boundaries.append(len(prefix) - 1)
             continue
+        if SUBTOTAL.match(desc) and iid and not (unit and qs):
+            add(n, iid, "INFO", "Total-like description on an item", f"'{desc[:50]}' has item ID {iid!r}, so it is screened as a line item, not a subtotal - confirm")
         qv = num(qs)
         if not iid and not qs and not unit and rate is None and amt is None:
             continue  # heading / blank row
@@ -154,7 +174,7 @@ def main():
             if not math.isfinite(qv * rate) or abs(qv * rate - amt) > a.amount_tol + 1e-6 * abs(amt):
                 add(n, iid, "ERROR", "Line arithmetic", f"qty {qv:.6g} x rate {fmt(rate)} = {fmt(qv*rate)}, stated amount {fmt(amt)}")
         if amt is not None:
-            run_sum += amt; all_sum += amt
+            prefix.append(prefix[-1] + amt)
         n_lines += 1
         nd = norm_desc(desc)
         if nd:

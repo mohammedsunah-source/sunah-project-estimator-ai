@@ -1,6 +1,8 @@
 # Grok Engineering Simulation — v1.7.2
 
-This folder contains the exact artefacts produced during the independent validation of SUNAH Project Estimator AI on the **Grok** model (December 2026).
+This folder contains the artefacts produced during the independent validation of SUNAH Project Estimator AI v1.7.2 on the **Grok** model (December 2026).
+
+> **Historical outputs.** `takeoff.csv`, `reconciliation.csv` and `estimate_workbook.xlsx` were produced by v1.7.2 and later annotated; they are **not** what the current scripts produce. Re-running gives the same pipe/FCU/drainage quantities (102 m, 78 m, 12 nr, 48 m), but row statuses, the rejected duct row and the workbook layout (current schema: 38 quotation columns, an *Assumptions & Evidence* sheet) differ. Evidence paths in the stored CSVs (`inputs/sample.dxf`) refer to the original working folder; the DXF is `sample.dxf` in this folder. `tests/test_examples_reproducible.py` re-runs this folder in CI.
 
 ## What was tested
 
@@ -16,12 +18,12 @@ This folder contains the exact artefacts produced during the independent validat
 | File | Purpose |
 |------|---------|
 | `sample.dxf` | Minimal but realistic ASCII DXF (mm) with pipes, duct polyline, FCU blocks and drainage |
-| `mapping.csv` | Engineer-approved layer → item mapping used for takeoff |
+| `mapping.csv` | Illustrative layer → item mapping (carries no approval metadata, so current takeoff rows are *Unverified mapping — review*; row DCT-014 is rejected by the area-semantics gate) |
 | `boq.csv` | Six-item sample BOQ (column `qty` as required by `reconcile.py`) |
-| `takeoff.csv` | Output of `dxf_takeoff.py takeoff` |
-| `reconciliation.csv` | Output of `reconcile.py` |
+| `takeoff.csv` | Historical output of `dxf_takeoff.py takeoff` (annotated) |
+| `reconciliation.csv` | Historical output of `reconcile.py` (annotated) |
 | `quotation_lines.csv` | Seven fictional supplier lines (correct column schema for `build_workbook.py`) |
-| `estimate_workbook.xlsx` | Generated comparison workbook (6 sheets, live formulas) |
+| `estimate_workbook.xlsx` | Historical v1.7.2 comparison workbook (older column schema) |
 
 ## Key observed behaviours (correct)
 
@@ -33,6 +35,9 @@ This folder contains the exact artefacts produced during the independent validat
 - All 33 automated tests in `tests/run_tests.py` passed in the same environment.
 
 ## How to re-run
+
+With the current scripts the takeoff step writes all rows, rejects DCT-014 on its own row
+(polygon area is not developed duct area) and exits with code 2 to signal that rejection.
 
 ```bash
 python3 -I scripts/dxf_takeoff.py inspect examples/simulation-v1.7.2/sample.dxf
