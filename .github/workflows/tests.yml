@@ -30,6 +30,20 @@ jobs:
           test -f scripts/run_estimate.py
           test -f tests/run_tests.py
           test -f references/estimating-methodology.md
+      - name: Check skill module links
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+          files = [pathlib.Path("SKILL.md"), *sorted(pathlib.Path("references").glob("*.md"))]
+          missing = []
+          for f in files:
+              for name in re.findall(r"`(?:references/)?([a-z0-9-]+\.md)`", f.read_text(encoding="utf-8")):
+                  if not (pathlib.Path("references") / name).exists() and not pathlib.Path(name).exists():
+                      missing.append(f"{f}: {name}")
+          if missing:
+              sys.exit("Missing module files:\n" + "\n".join(missing))
+          print(f"Module links OK ({len(files)} files checked)")
+          PY
       - name: Install system and Python test dependencies
         run: |
           sudo apt-get update
