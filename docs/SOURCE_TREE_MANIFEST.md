@@ -2,7 +2,7 @@
 
 **Verified branch:** `main`  
 **Verified source commit before this documentation correction:** `6dc175d21aa479145eec854b1d30ad520b4e3169`  
-**Active version:** `1.12.0` (from the `version` field in root `SKILL.md`).
+**Active version:** `1.13.0` (from the `version` field in root `SKILL.md`).
 
 ## Finding
 
@@ -35,7 +35,7 @@ Key active files include:
 
 - `imports/SUNAH-Project-Estimator-AI-v1.10.7-GitHub-Ready.zip` is a historical v1.10.7 archive.
 - `releases/v1.10.7/` contains historical release notes and test/validation reports.
-- Root `SKILL.md` is the active source and declares v1.12.0.
+- Root `SKILL.md` is the active source and declares v1.13.0.
 - Root `README.md` and this manifest point to the unpacked source tree. Do not describe the old ZIP as the missing active source, and do not import it over the newer tree.
 
 ## CI verification

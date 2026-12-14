@@ -367,6 +367,54 @@ def validate_mapping(m, line_no):
         except ValueError: raise SystemExit(f"Mapping row {line_no}: mapping_approved_at must be YYYY-MM-DD.")
     return approval_declared
 
+PLAN_NOTE = ("length as drawn in this DXF: runs that are not drawn — vertical risers, drops and equipment "
+             "connections in a plan view — are NOT included; add them with an approved vertical-run schedule (--risers)")
+
+def riser_rows(path, mapped):
+    """Rows from an approved vertical-run schedule, one per row, reported separately.
+
+    Columns: item_id,length_m,source,approval_status,approved_by,approved_at. The item must
+    be mapped with measure=length in a metre unit. Unapproved rows are kept but marked
+    Unverified, which stops reconcile.py from summing them. Returns (rows, errors).
+    """
+    rows, errors = [], []
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        rd = csv.DictReader(fh)
+        need = {"item_id", "length_m", "source", "approval_status", "approved_by", "approved_at"}
+        if not rd.fieldnames or not need.issubset(rd.fieldnames):
+            raise SystemExit(f"{path}: vertical-run schedule requires columns {', '.join(sorted(need))}.")
+        for n, r in enumerate(rd, start=2):
+            item = (r.get("item_id") or "").strip(); where = f"{path}:row {n}"
+            m = mapped.get(item)
+            base = {"item_id": item, "layer": f"vertical-run schedule row {n}", "measure": "length",
+                    "unit": m["unit"] if m else "", "measurement_semantics": m.get("measurement_semantics", "") if m else "",
+                    "mapping_approved_by": (r.get("approved_by") or "").strip(), "mapping_approved_at": (r.get("approved_at") or "").strip(),
+                    "evidence": f"{where}; source={(r.get('source') or '').strip()}"}
+            try:
+                if not m:
+                    raise ValueError(f"item {item!r} is not mapped with measure=length in the mapping")
+                if _norm_unit(m["unit"]) not in LENGTH_UNITS:
+                    raise ValueError(f"item {item!r} is mapped in unit {m['unit']!r}; the schedule is in metres")
+                q = float(r.get("length_m") or "")
+                if not math.isfinite(q) or q <= 0:
+                    raise ValueError("length_m must be finite and positive")
+                if not (r.get("source") or "").strip():
+                    raise ValueError("source is required (riser schedule, section drawing or model reference)")
+            except ValueError as exc:
+                msg = f"Vertical-run schedule row {n}: {exc}"
+                errors.append(msg); rows.append({**base, "qty": "", "status": "Rejected — invalid vertical-run schedule row", "notes": msg})
+                continue
+            approved = ((r.get("approval_status") or "").strip().lower() == "approved" and base["mapping_approved_by"]
+                        and base["mapping_approved_at"])
+            if approved:
+                try: date.fromisoformat(base["mapping_approved_at"])
+                except ValueError: approved = False
+            rows.append({**base, "qty": round(q, 3),
+                         "status": ("Measured (approved vertical-run schedule; engineer review still required)" if approved
+                                    else "Unverified — vertical-run schedule row not approved (approval_status=approved, approved_by, approved_at YYYY-MM-DD)"),
+                         "notes": "vertical length declared in a schedule, not measured from this drawing; reported separately from the plan length"})
+    return rows, errors
+
 def cmd_takeoff(a):
     header, ents = parse(a.dxf, a.encoding)
     layers, dups, warns, uns, blocks, paper, nested = summarize(ents)
@@ -417,7 +465,7 @@ def cmd_takeoff(a):
                                       "the same geometry would be counted for each. Split the geometry onto separate layers "
                                       "or map the layer to one item.", "evidence": f"{a.dxf}:{L} ({un})"})
                 continue
-            if meas == "length": q = s["length"] * sc
+            if meas == "length": q = s["length"] * sc; notes.append(PLAN_NOTE)
             elif meas == "area": q = s["area"] * sc * sc
             elif meas == "count": q = s["count"]
             else: raise SystemExit(f"Unknown measure {meas!r} for layer {L}")
@@ -440,19 +488,25 @@ def cmd_takeoff(a):
                          "mapping_approved_at": m.get("mapping_approved_at", ""), "mapping_revision": m.get("mapping_revision", ""),
                          "qty": round(q, 3), "status": status,
                          "notes": "; ".join(notes), "evidence": f"{a.dxf}:{L} ({un})"})
+    if getattr(a, "risers", None):
+        mapped = {m["item_id"].strip(): m for line_no, m, _ in mappings
+                  if line_no not in invalid and m["measure"].strip().lower() == "length"}
+        extra, rerr = riser_rows(a.risers, mapped)
+        rows.extend(extra); errors.extend(rerr)
     cols = ["item_id", "layer", "measure", "measurement_semantics", "unit", "qty", "confidence", "mapping_approved_by", "mapping_approved_at", "mapping_revision", "status", "notes", "evidence"]
     with open(a.o, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
     print(f"Wrote {len(rows)} rows to {a.o}")
     if errors:
         for e in errors: print(e, file=sys.stderr)
-        print(f"{len(errors)} mapping row(s) rejected; valid rows were still measured and written.", file=sys.stderr)
+        print(f"{len(errors)} mapping/schedule row(s) rejected; valid rows were still measured and written.", file=sys.stderr)
         raise SystemExit(2)
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); sp = p.add_subparsers(dest="cmd", required=True)
     i = sp.add_parser("inspect"); i.add_argument("dxf"); i.add_argument("--json", action="store_true"); i.add_argument("--units-per-m", type=float)
     t = sp.add_parser("takeoff"); t.add_argument("dxf"); t.add_argument("mapping"); t.add_argument("-o", required=True); t.add_argument("--units-per-m", type=float)
+    t.add_argument("--risers", help="approved vertical-run schedule: item_id,length_m,source,approval_status,approved_by,approved_at")
     for sub in (i, t):
         sub.add_argument("--encoding", help="confirmed DXF text encoding (e.g. cp1256) when UTF-8/$DWGCODEPAGE detection is not sufficient")
     a = p.parse_args()

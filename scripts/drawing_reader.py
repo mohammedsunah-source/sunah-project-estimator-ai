@@ -191,6 +191,41 @@ def read_dxf(path: Path) -> dict[str, Any]:
     return _finish(result)
 
 
+PSET_LENGTH_TOL_M = 0.005     # absolute tolerance of a property-set length against geometry
+PSET_LENGTH_TOL_REL = 0.02    # relative tolerance
+
+
+def _segment_axis_length(shape_verts) -> float | None:
+    """Length of a straight segment's tessellated body along its principal axis (metres)."""
+    pts = [shape_verts[i:i + 3] for i in range(0, len(shape_verts), 3)]
+    if len(pts) < 2:
+        return None
+    n = len(pts)
+    cx = sum(p[0] for p in pts) / n; cy = sum(p[1] for p in pts) / n; cz = sum(p[2] for p in pts) / n
+    c = [(p[0] - cx, p[1] - cy, p[2] - cz) for p in pts]
+    cov = [[sum(a[i] * a[j] for a in c) / n for j in range(3)] for i in range(3)]
+    v = [1.0, 0.7, 0.3]                       # power iteration for the dominant axis
+    for _ in range(60):
+        w = [sum(cov[i][j] * v[j] for j in range(3)) for i in range(3)]
+        norm = math.sqrt(sum(x * x for x in w))
+        if norm == 0:
+            return None
+        v = [x / norm for x in w]
+    proj = [a[0] * v[0] + a[1] * v[1] + a[2] * v[2] for a in c]
+    return max(proj) - min(proj)
+
+
+def _pset_length(product, unit_scale):
+    """A 'Length' property of a segment, in metres, from the first property set holding one."""
+    import ifcopenshell.util.element as ue
+    for pset_name, props in sorted(ue.get_psets(product, psets_only=True).items()):
+        value = props.get("Length")
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0:
+            size = props.get("Size")
+            return float(value) * unit_scale, float(value), pset_name, size if isinstance(size, str) else None
+    return None
+
+
 def read_ifc(path: Path) -> dict[str, Any]:
     try:
         import ifcopenshell
@@ -217,6 +252,13 @@ def read_ifc(path: Path) -> dict[str, Any]:
             for product in getattr(rel, "RelatedElements", []) or []:
                 storey_by_id[getattr(product, "GlobalId", "")] = getattr(structure, "Name", None)
 
+    try:
+        import ifcopenshell.geom
+        geom_settings = ifcopenshell.geom.settings()
+        geom_settings.set("use-world-coords", True)
+    except Exception:
+        geom_settings = None
+    pset_verified = pset_rejected = 0
     for product in model.by_type("IfcProduct"):
         if not getattr(product, "GlobalId", None):
             continue
@@ -240,7 +282,7 @@ def read_ifc(path: Path) -> dict[str, Any]:
                         "value": float(value),
                         "unit_assigned": bool(getattr(quantity, "Unit", None)),
                     })
-        result["items"].append({
+        item = {
             "source_file": path.name, "source_format": "ifc",
             "entity_id": product.GlobalId, "ifc_type": product.is_a(),
             "name": getattr(product, "Name", None),
@@ -248,14 +290,53 @@ def read_ifc(path: Path) -> dict[str, Any]:
             "storey": storey_by_id.get(product.GlobalId),
             "quantities": quantities,
             "measurement_status": "authored_ifc_quantities" if quantities else "object_inventory_only",
-        })
+        }
+        result["items"].append(item)
         if quantities:
             result["coverage"]["extracted"] += 1
-        else:
+            continue
+        # Exporters such as Revit put segment length in a property set, not a quantity set.
+        # Accept it only when it agrees with the element's own geometry; other numeric
+        # properties (diameter, width, height) are not read: their units are not reliable.
+        found = _pset_length(product, unit_scale) if product.is_a("IfcFlowSegment") and unit_scale else None
+        if not found:
             result["coverage"]["unsupported"] += 1
+            continue
+        length_m, raw, pset_name, size_text = found
+        item["size_text"] = size_text
+        geo = None
+        if geom_settings is not None:
+            try:
+                geo = _segment_axis_length(ifcopenshell.geom.create_shape(geom_settings, product).geometry.verts)
+            except Exception as exc:
+                item["geometry_error"] = f"{type(exc).__name__}: {exc}"[:200]
+        item["pset_length"] = {"property_set": pset_name, "value": raw, "length_m": length_m, "geometry_length_m": geo}
+        if geo is None:
+            item["measurement_status"] = "pset_length_unverified_no_geometry"
+            result["coverage"]["unsupported"] += 1
+        elif abs(geo - length_m) <= max(PSET_LENGTH_TOL_M, PSET_LENGTH_TOL_REL * geo):
+            item["quantities"] = [{"quantity_name": "Length", "quantity_type": "PropertySetLength(geometry-verified)",
+                                   "value": length_m, "unit": "m", "source": pset_name, "unit_assigned": False}]
+            item["measurement_status"] = "pset_length_geometry_verified_review_required"
+            result["coverage"]["extracted"] += 1
+            pset_verified += 1
+        else:
+            item["measurement_status"] = "pset_length_rejected_geometry_mismatch"
+            result["coverage"]["unsupported"] += 1
+            pset_rejected += 1
     result["limitations"].append(
         "IFC quantities are copied from authored quantity sets; geometry-derived quantities are not calculated. Validate unit assignments and model completeness."
     )
+    result["limitations"].append(
+        "For flow segments without a quantity set, a property-set 'Length' (e.g. Revit PSet_Revit_Dimensions) is used only when it "
+        f"agrees with the element geometry within {PSET_LENGTH_TOL_M * 1000:g} mm or {PSET_LENGTH_TOL_REL:.0%}. Other numeric properties "
+        "(diameter, width, height) are not read: exporters have stored them in other units than the project (Revit 2011 wrote "
+        "diameters in feet in a metre project). Sizes are reported only as the exporter's size text."
+    )
+    if pset_verified or pset_rejected:
+        result["warnings"].append(
+            f"{pset_verified} segment length(s) taken from property sets after matching geometry; {pset_rejected} rejected "
+            "because the property value disagrees with the geometry. Review before use.")
     return _finish(result)
 
 

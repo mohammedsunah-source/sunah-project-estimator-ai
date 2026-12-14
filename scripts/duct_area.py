@@ -97,15 +97,15 @@ def _segments(m, scale):
                 for p, q in zip(seq, seq[1:]) if not (len(p) > 2 and abs(p[2]) > 1e-12)]
     return []
 
-def double_line_pairs(segments, offsets_m, tol=DOUBLE_LINE_TOL):
-    """Count parallel, overlapping segment pairs whose separation matches a duct dimension.
+def parallel_pairs(segments, ranges_m):
+    """Parallel, overlapping segment pairs whose perpendicular spacing lies in one of the
+    (low, high) ranges (metres). Returns (pair count, indices of segments in a pair).
 
-    That is the signature of a duct drawn by its two edges instead of its centerline.
-    Segments are grouped by direction and sorted by perpendicular offset, so the check
+    Segments are grouped by direction and sorted by perpendicular offset, so the search
     is O(n log n) rather than all pairs.
     """
     groups = defaultdict(list)
-    for (x1, y1), (x2, y2) in segments:
+    for idx, ((x1, y1), (x2, y2)) in enumerate(segments):
         dx, dy = x2 - x1, y2 - y1
         length = math.hypot(dx, dy)
         if length <= 0: continue
@@ -114,21 +114,80 @@ def double_line_pairs(segments, offsets_m, tol=DOUBLE_LINE_TOL):
         angle = round(math.degrees(math.atan2(uy, ux)) * 2) / 2   # 0.5° bins
         nx, ny = -uy, ux
         t1, t2 = sorted((x1 * ux + y1 * uy, x2 * ux + y2 * uy))
-        groups[angle].append((x1 * nx + y1 * ny, t1, t2, ux, uy))
-    found = 0
+        groups[angle].append((x1 * nx + y1 * ny, t1, t2, ux, uy, idx))
+    found, members = 0, set()
     for angle, segs in groups.items():
         candidates = segs + [s for a in (angle - 0.5, angle + 0.5) for s in groups.get(a, [])]
         candidates.sort()
         keys = [c[0] for c in candidates]
-        for c, t1, t2, ux, uy in segs:
-            for target in offsets_m:
-                lo = bisect.bisect_left(keys, c + target * (1 - tol))
-                hi = bisect.bisect_right(keys, c + target * (1 + tol))
-                for c2, s1, s2, vx, vy in candidates[lo:hi]:
-                    if abs(ux * vy - uy * vx) > PARALLEL_SIN: continue
+        for c, t1, t2, ux, uy, i in segs:
+            hit = False
+            for lo_m, hi_m in ranges_m:
+                lo = bisect.bisect_left(keys, c + lo_m)
+                hi = bisect.bisect_right(keys, c + hi_m)
+                for c2, s1, s2, vx, vy, j in candidates[lo:hi]:
+                    if j == i or abs(ux * vy - uy * vx) > PARALLEL_SIN: continue
                     if min(t2, s2) - max(t1, s1) > 0:
-                        found += 1; break
-    return found
+                        members.update((i, j)); hit = True; break
+                if hit: break
+            found += hit
+    return found, members
+
+def double_line_pairs(segments, offsets_m, tol=DOUBLE_LINE_TOL):
+    """Count parallel, overlapping segment pairs whose separation matches a duct dimension.
+
+    That is the signature of a duct drawn by its two edges instead of its centerline.
+    """
+    return parallel_pairs(segments, [(o * (1 - tol), o * (1 + tol)) for o in offsets_m])[0]
+
+# Air-system tags written in duct labels ("400x400 SA"). Words map to the same codes.
+SYSTEM_CODES = {"SA": "SA", "RA": "RA", "EA": "EA", "FA": "FA", "OA": "OA", "TA": "TA",
+                "SUPPLY": "SA", "RETURN": "RA", "EXHAUST": "EA", "EXTRACT": "EA", "FRESH": "FA", "OUTSIDE": "OA", "TRANSFER": "TA"}
+# A tag stands alone ("SA") or is fused with a duct word ("SARISER", "RADUCT"); "SAND" is not a tag.
+SYSTEM_TAG = re.compile(r"(?<![A-Z0-9])(" + "|".join(sorted(SYSTEM_CODES, key=len, reverse=True))
+                        + r")(?=RISER|DUCT|MAIN|BRANCH|DROP|(?![A-Z0-9]))")
+MIN_EDGE_SPACING_M = 0.08     # below this, parallel lines are line weight / detail, not duct edges
+
+def label_system(text):
+    """System code(s) named in a label: one code, None when untagged, or 'MIXED'."""
+    codes = {SYSTEM_CODES[m] for m in SYSTEM_TAG.findall(text.upper())}
+    return None if not codes else (codes.pop() if len(codes) == 1 else "MIXED")
+
+def _inside(pt, poly, tol):
+    """Point inside or within tol of a closed polygon (ray casting + edge distance)."""
+    x, y = pt; inside = False
+    n = len(poly)
+    for k in range(n):
+        (x1, y1), (x2, y2) = poly[k], poly[(k + 1) % n]
+        if _point_segment_distance(x, y, ((x1, y1), (x2, y2))) <= tol: return True
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+def split_symbols(ents, scale, tol=0.002):
+    """Separate a duct layer's entities into centerline candidates, closed outlines and
+    symbol linework (open lines whose every vertex lies inside a closed outline on the
+    same layer, e.g. the X of a diffuser square). Returns (open, closed_count, symbol_count)."""
+    polys, open_ents = [], []
+    for e in ents:
+        m = dxf.measure(e)
+        if "area" in m and "length" in m:
+            key = m.get("key") or ()
+            if key and key[0] in ("LW", "PL"):
+                polys.append([(p[0] * scale, p[1] * scale) for p in key[1]])
+            else:
+                polys.append(None)
+        else:
+            open_ents.append((e, m))
+    closed = len(polys); polys = [q for q in polys if q and len(q) >= 3]
+    keep, symbols = [], 0
+    for e, m in open_ents:
+        segs = _segments(m, scale) if "length" in m else []
+        pts = [p for sg in segs for p in sg]
+        if pts and polys and any(all(_inside(p, q, tol) for p in pts) for q in polys):
+            symbols += 1; continue
+        keep.append(e)
+    return keep, closed, symbols
 
 TEXT_FORMAT = re.compile(r"\\[A-Za-z][^;\\]*;|\\[A-Za-z]")
 
@@ -221,8 +280,12 @@ def evaluate(row, path, layer, ents, shape, vals, size_source, scale, unit_name)
     """Developed area of one duct size from the given entities (the original per-row logic)."""
     total, seen, unsupported, closed_outlines = 0.0, set(), [], 0
     segments = []; blocks = defaultdict(int)
+    keep, _, symbol_lines = split_symbols(ents, scale)
+    keep_ids = {id(e) for e in keep}
     for ent in ents:
         m = dxf.measure(ent)
+        if "length" in m and "area" not in m and id(ent) not in keep_ids:
+            continue      # symbol linework inside a closed outline (counted in symbol_lines)
         if m.get("annotation"): continue
         if m.get("unsupported"):
             unsupported.append(ent["type"]); continue
@@ -247,6 +310,8 @@ def evaluate(row, path, layer, ents, shape, vals, size_source, scale, unit_name)
     if fitting_count: notes.append(f"{fitting_count} INSERT fitting/block instances excluded; reported as separate fitting rows")
     if closed_outlines:
         notes.append(f"{closed_outlines} closed polyline outline(s) excluded: a closed outline's perimeter is not a duct centerline length")
+    if symbol_lines:
+        notes.append(f"{symbol_lines} line(s) lying inside closed outlines excluded as symbol linework (e.g. diffuser crosses)")
     status = "Calculated from tag — engineer review required" if size_source != "text_label" else "Calculated from text label — engineer review required"
     if unsupported: status = "Partial — review; unsupported geometry excluded"
     if closed_outlines: status = "Partial — review; closed outline geometry excluded"
@@ -316,7 +381,7 @@ def _mleader_parts(ent):
     return " ".join(text), loc, arrows
 
 def collect_labels(entities, label_layer, scale):
-    """Duct size labels on label_layer as (x, y, size) points in metres.
+    """Duct size labels on label_layer as (x, y, size, system) points in metres.
 
     TEXT/MTEXT: insertion point. MLEADER: each arrowhead (text location if it has no leader
     line). LEADER + MTEXT annotation: the leader's first vertex. ATTRIB of a tag block: the
@@ -336,10 +401,10 @@ def collect_labels(entities, label_layer, scale):
             if current is not None: attrib_owner[id(e)] = current
         else:
             current = None
-    def add(x, y, size, kind):
+    def add(x, y, size, kind, text):
         x, y = x * scale, y * scale
         if math.isfinite(x) and math.isfinite(y):
-            labels.append((x, y, size)); stats["read"][kind] += 1
+            labels.append((x, y, size, label_system(text))); stats["read"][kind] += 1
     leader_texts = set()
     for e in on_layer:
         if e["type"] == "LEADER":
@@ -347,30 +412,30 @@ def collect_labels(entities, label_layer, scale):
             mt = by_handle.get(ann)
             pt = _first_xy(e["data"])
             if mt is not None and pt and mt["type"] == "MTEXT":
-                size = label_size(label_text(mt))
+                txt = label_text(mt); size = label_size(txt)
                 if size:
-                    add(pt[0], pt[1], size, "LEADER"); leader_texts.add(id(mt))
+                    add(pt[0], pt[1], size, "LEADER", txt); leader_texts.add(id(mt))
     for e in on_layer:
         if e["type"] in ("TEXT", "MTEXT"):
             if id(e) in leader_texts: continue
-            size = label_size(label_text(e)); pt = _first_xy(e["data"])
-            if size and pt: add(pt[0], pt[1], size, e["type"])
+            txt = label_text(e); size = label_size(txt); pt = _first_xy(e["data"])
+            if size and pt: add(pt[0], pt[1], size, e["type"], txt)
         elif e["type"] in ("MULTILEADER", "MLEADER"):
             text, loc, arrows = _mleader_parts(e)
             if not text.strip():
                 stats["unreadable_mleader"] += 1; continue
-            size = label_size(clean(text))
+            txt = clean(text); size = label_size(txt)
             if not size: continue
             for x, y in (arrows or ([loc] if loc else [])):
-                add(x, y, size, "MLEADER")
+                add(x, y, size, "MLEADER", txt)
         elif e["type"] == "ATTRIB":
-            size = label_size(clean(next((v for c, v in e["data"] if c == 1), "")))
+            txt = clean(next((v for c, v in e["data"] if c == 1), "")); size = label_size(txt)
             if not size: continue
             owner = by_handle.get(next((v for c, v in e["data"] if c == 330), None))
             if owner is None or owner["type"] != "INSERT": owner = attrib_owner.get(id(e))
             pt = _first_xy(owner["data"]) if owner is not None and owner["type"] == "INSERT" else _first_xy(e["data"])
             if owner is not None and owner["type"] == "INSERT": tag_inserts.add(id(owner))
-            if pt: add(pt[0], pt[1], size, "ATTRIB")
+            if pt: add(pt[0], pt[1], size, "ATTRIB", txt)
     return labels, stats, tag_inserts
 
 def by_text_labels(row, path, layer, entities, scale, unit_name):
@@ -379,6 +444,13 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
     Each centerline entity takes the size of the label(s) within label_max_distance_mm.
     No label -> unsized; labels of different sizes in range -> ambiguous. Unsized and
     ambiguous lengths are reported, never assigned a guessed size.
+
+    label_system (SA, RA, EA, FA, OA, TA) restricts the labels to that air system; labels
+    naming another system are ignored and counted. Without it, labels of more than one
+    system hold the sized rows. A size group whose lines form parallel pairs at a duct
+    dimension used on the drawing, or closer than the labelled size allows, is held as a
+    possible double-line (edge) drawing. Closed outlines and symbol linework inside them
+    are excluded and disclosed.
     """
     item = row["item_id"].strip()
     try:
@@ -388,18 +460,38 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
     if not math.isfinite(maxd) or maxd <= 0:
         return [{**row, "qty": "", "status": "Rejected — size_source=text_labels requires a positive label_max_distance_mm",
                  "evidence": f"{path}:{layer}"}], {}
+    wanted = (row.get("label_system") or "").strip().upper()
+    if wanted and wanted not in SYSTEM_CODES:
+        return [{**row, "qty": "", "status": "Rejected — label_system must be one of SA, RA, EA, FA, OA, TA",
+                 "evidence": f"{path}:{layer}; label_system={wanted!r}"}], {}
+    wanted = SYSTEM_CODES.get(wanted, "")
     maxd_m = maxd / 1000.0
     label_layer = (row.get("label_layer") or "").strip() or layer
-    labels, label_stats, tag_inserts = collect_labels(entities, label_layer, scale)
+    all_labels, label_stats, tag_inserts = collect_labels(entities, label_layer, scale)
+    systems_seen = sorted({lb[3] for lb in all_labels if lb[3]})
+    if wanted:
+        labels = [lb for lb in all_labels if lb[3] in (None, wanted)]
+        other_system = len(all_labels) - len(labels)
+        untagged = sum(1 for lb in labels if lb[3] is None)
+    else:
+        labels, other_system, untagged = all_labels, 0, 0
+    layer_ents = _layer_entities(entities, layer)
+    candidates, closed_outlines, symbol_lines = split_symbols(layer_ents, scale)
+    candidate_ids = {id(e) for e in candidates}
     groups = defaultdict(list); other = []
     unsized_len = ambiguous_len = 0.0; used = set()
-    for e in _layer_entities(entities, layer):
+    seg_owner, all_segs = [], []
+    for e in layer_ents:
         m = dxf.measure(e)
-        if "length" not in m or "area" in m or m.get("unsupported") or m.get("annotation"):
-            other.append(e); continue
+        if id(e) not in candidate_ids or "length" not in m or "area" in m or m.get("unsupported") or m.get("annotation"):
+            if "length" not in m or m.get("unsupported") or m.get("annotation"):
+                other.append(e)
+            continue
         segs = _segments(m, scale)
+        for sg in segs:
+            all_segs.append(sg); seg_owner.append(id(e))
         sizes = {}
-        for i, (x, y, size) in enumerate(labels):
+        for i, (x, y, size, _sys) in enumerate(labels):
             d = min((_point_segment_distance(x, y, sg) for sg in segs), default=float("inf"))
             if d <= maxd_m:
                 sizes[size] = True; used.add(i)
@@ -409,9 +501,40 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
             unsized_len += m["length"] * scale
         else:
             ambiguous_len += m["length"] * scale
+    # Double-line screen over the whole layer: spacing equal to any duct dimension written
+    # on the drawing (not only the label this run took), so a wrong label cannot hide it.
+    drawing_dims = sorted({v / 1000.0 for lb in all_labels for v in lb[2][1]})
+    _, members = parallel_pairs(all_segs, [(o * (1 - DOUBLE_LINE_TOL), o * (1 + DOUBLE_LINE_TOL)) for o in drawing_dims])
+    paired_ents = {seg_owner[i] for i in members}
+    representation = (row.get("duct_representation") or "").strip().lower()
+    mixed = not wanted and len(systems_seen) > 1
     out = []
     for (shape, vals), ents in sorted(groups.items(), key=lambda kv: size_key(*kv[0])):
         r, _ = evaluate({**row, "item_id": f"{item}@{size_key(shape, vals)}"}, path, layer, ents, shape, vals, "text_label", scale, unit_name)
+        notes = []
+        segs = [sg for en in ents for sg in _segments(dxf.measure(en), scale)]
+        # Two separate ducts of this size cannot run closer than its smaller dimension.
+        too_close, _ = parallel_pairs(segs, [(MIN_EDGE_SPACING_M, min(vals) / 1000.0 * (1 - DOUBLE_LINE_TOL))])
+        in_pairs = sum(1 for en in ents if id(en) in paired_ents)
+        if representation != "centerline" and r["qty"] != "" and (in_pairs or too_close):
+            r["qty"] = ""
+            r["status"] = "Hold — possible double-line duct drawing; centerline not confirmed"
+            if in_pairs:
+                notes.append(f"{in_pairs} line(s) of this group run parallel to another line on the layer at a spacing equal to a duct "
+                             f"dimension written on the drawing ({', '.join(f'{d*1000:g}' for d in drawing_dims)} mm): they may be duct "
+                             "edges, which doubles the length and can mean the label belongs to another duct")
+            if too_close:
+                notes.append(f"{too_close} parallel line pair(s) closer than {min(vals):g} mm, the smaller labelled dimension: two "
+                             "ducts of this size cannot run that close, so the lines are likely edges or the label is wrong")
+        if mixed:
+            if r["qty"] != "":
+                r["status"] = "Hold — size labels of several air systems on the label layer; set label_system in the mapping"
+            r["qty"] = ""
+            notes.append(f"labels name systems {', '.join(systems_seen)}; without label_system a label of another system can size this run")
+        if closed_outlines and r["qty"] != "":
+            r["status"] = "Partial — review; closed outline geometry excluded"
+        if notes:
+            r["evidence"] = r.get("evidence", "") + "; " + "; ".join(notes)
         out.append(r)
     blocks = defaultdict(int)
     for e in other:
@@ -426,15 +549,22 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
     orphan = len(labels) - len(used)
     if not groups and not out:
         out.append({**row, "qty": "", "status": "Unmeasured — no centerline geometry on layer", "evidence": f"{path}:{layer}"})
-    if orphan and out:
-        out[0]["evidence"] = out[0].get("evidence", "") + f"; {orphan} size label(s) on {label_layer} not within range of any centerline"
+    extra = []
+    if orphan:
+        extra.append(f"{orphan} size label(s) on {label_layer} not within range of any centerline")
     found = ", ".join(f"{n} {k}" for k, n in sorted(label_stats["read"].items()))
+    extra.append(f"size labels read: {found or 'none'}")
+    if wanted:
+        extra.append(f"label_system={wanted}: {other_system} label(s) of another system ignored; {untagged} label(s) without a system tag used")
+    if closed_outlines:
+        extra.append(f"{closed_outlines} closed outline(s) on the duct layer excluded (a closed outline's perimeter is not a centerline)")
+    if symbol_lines:
+        extra.append(f"{symbol_lines} line(s) lying inside closed outlines excluded as symbol linework (e.g. diffuser crosses)")
     unread = label_stats["unreadable_mleader"]
+    if unread:
+        extra.append(f"{unread} MLEADER(s) on {label_layer} without readable text content (block-content leaders are not read) — check them on the drawing")
     if out:
-        out[0]["evidence"] = out[0].get("evidence", "") + f"; size labels read: {found or 'none'}"
-        if unread:
-            out[0]["evidence"] += (f"; {unread} MLEADER(s) on {label_layer} without readable text content "
-                                   "(block-content leaders are not read) — check them on the drawing")
+        out[0]["evidence"] = out[0].get("evidence", "") + "; " + "; ".join(extra)
     return out, blocks
 
 def calculate(path, mapping_path, units_per_m=None, fittings_path=None):

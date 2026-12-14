@@ -101,13 +101,20 @@ def main():
             row.update(status="Potential drawing omission", action="No takeoff for this BOQ item: confirm scope/mapping")
         else:
             merge_note = ""
+            # A mapped layer with no plan geometry plus an approved vertical-run row: the item
+            # is vertical only. Drop the empty plan row and say so.
+            empty_plan = [x for x in t if str(x.get("status", "")).lower().startswith("layer not found")
+                          and not str(x.get("qty", "") or "").strip()]
+            if empty_plan and len(t) > len(empty_plan):
+                t = [x for x in t if x not in empty_plan]
+                merge_note = "Mapped layer has no plan geometry; drawing qty is from the vertical-run schedule only. "
             if len(t) > 1:
                 merged, reason = merge_takeoff_rows(t)
                 if merged is None:
                     row.update(status="Multiple takeoff rows", action=reason)
                     out.append(row)
                     continue
-                t, merge_note = merged, reason
+                t, merge_note = merged, merge_note + reason
             else:
                 t = t[0]
             row["evidence"] = t.get("evidence", "")
@@ -118,7 +125,12 @@ def main():
             # A numeric cell is not sufficient evidence: honor explicit rejection
             # and mapping-review states emitted by the takeoff stage.
             rejected_markers = REJECTED_MARKERS
-            if source_status and any(marker in source_status.lower() for marker in rejected_markers):
+            if source_status.lower().startswith("layer not found"):
+                row.update(status="Mapped layer not in drawing",
+                           action="No geometry on the mapped layer. If this item runs only vertically (risers, drops) it is not "
+                                  "drawn in plan: add it with an approved vertical-run schedule (dxf_takeoff.py --risers); "
+                                  "otherwise check the layer mapping")
+            elif source_status and any(marker in source_status.lower() for marker in rejected_markers):
                 row.update(status="Drawing measurement not accepted",
                            action=f"Takeoff status is '{source_status}'; resolve its review/rejection before comparison")
             # A closed DXF polygon's geometric area is not automatically duct
@@ -151,6 +163,10 @@ def main():
                         row.update(status="Matched - tolerance screen", action="Confirm spec/unit/system boundary")
                     else:
                         row.update(status="Review Required", action=f"Outside ±{a.tolerance:g}% screen: engineer review")
+                        plan_only = measure == "length" and "vertical risers" in str(t.get("notes", "") or "")
+                        if plan_only and v < 0:
+                            row["action"] += ("; drawing length is plan length only — vertical runs are not included, so a "
+                                              "shortfall is expected until an approved vertical-run schedule is added (--risers)")
             if merge_note:
                 row["action"] = merge_note + row["action"]
         out.append(row)
