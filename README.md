@@ -66,6 +66,25 @@ The complete editable source tree is already present at the repository root:
 - [`tests/`](tests/) — regression, adversarial, stress, and drawing-reader integration tests.
 - [`references/`](references/), [`templates/`](templates/), [`examples/`](examples/), and [`docs/`](docs/) — engineering methods, input templates, fixtures, and repository documentation.
 
+### Skill modules (`references/`)
+
+The skill instructions are split into one file per task. `SKILL.md` keeps the core rules and routes each task to its module:
+
+| Module | Task |
+|---|---|
+| [`ductwork.md`](references/ductwork.md) | Duct takeoff, SMACNA thickness and sheet-metal weight |
+| [`chilled-water.md`](references/chilled-water.md) | Chilled-water networks |
+| [`cooling-load.md`](references/cooling-load.md) | Cooling capacity checks (load calculation boundary) |
+| [`boq-reconciliation.md`](references/boq-reconciliation.md) | BOQ intake, validation and drawing-to-BOQ reconciliation |
+| [`testing-commissioning.md`](references/testing-commissioning.md) | Testing, commissioning and handover |
+| [`drawing-takeoff.md`](references/drawing-takeoff.md) | DXF/IFC drawing intake and takeoff |
+| [`plumbing-drainage.md`](references/plumbing-drainage.md), [`fire-protection.md`](references/fire-protection.md), [`electrical.md`](references/electrical.md) | Other MEP systems |
+| [`pricing-quotations.md`](references/pricing-quotations.md), [`equipment-technical-review.md`](references/equipment-technical-review.md) | Pricing, quotation normalization, TBE/CBE, equipment review |
+| [`cost-buildup.md`](references/cost-buildup.md) | Cost build-up, allowances and labour |
+| [`material-submittals.md`](references/material-submittals.md), [`procurement-workflow.md`](references/procurement-workflow.md), [`email-monitoring-workflow.md`](references/email-monitoring-workflow.md) | Submittals, suppliers and email |
+| [`estimate-report.md`](references/estimate-report.md), [`bundled-scripts.md`](references/bundled-scripts.md) | Final report and script reference |
+| [`estimating-methodology.md`](references/estimating-methodology.md) | General measurement rules and module index |
+
 The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.13.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
 
 ## Drawing readers

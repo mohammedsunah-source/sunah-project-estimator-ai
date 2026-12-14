@@ -1,0 +1,42 @@
+# Ductwork takeoff, sheet thickness and sheet-metal mass
+
+Use this module for HVAC ductwork: duct length, developed sheet-metal surface area, SMACNA thickness/gauge selection and theoretical sheet-metal mass. Read `drawing-takeoff.md` first when the duct quantities come from a DXF.
+
+This module is part of the SUNAH Project Estimator AI skill. The operating principles, mode selection, and approval/security gates in `SKILL.md` always apply. Never invent quantities, prices, standards clauses, test results, or approvals; classify every value (Measured, Document-derived, Inferred, Assumed, Unverified) and keep its source.
+
+## 1. Measurement rules
+
+- Ductwork: distinguish duct length, developed sheet-metal surface area, fittings, insulation/cladding area, dampers, terminals and accessories. Do not derive area from length without dimensions and fitting-development rules.
+- Sheet-metal mass: where BOQ or procurement requires kg, calculate theoretical mass from developed area and verified thickness/density: `Mass (kg) = area (m²) × thickness (m) × density (kg/m³)`. For HVAC sheet-metal duct gauge/thickness, use `scripts/duct_mass.py` with approved project material/pressure inputs and a populated, traceable lookup extracted from the applicable licensed SMACNA edition or approved project schedule. Require standard edition, pressure class, material, construction type, duct shape/dimension range, gauge, actual thickness, reinforcement schedule, table/page reference and approval state. Do not embed guessed/copied gauge tables or default density. If lookup or provenance is missing/ambiguous/unapproved, return `Pending` and no mass. Use the specified material density or a cited/approved value. Keep net sheet mass separate from reinforcement, flanges, ties, accessories, insulation and cutting/nesting waste. A gauge designation must be mapped to actual thickness using the project's specified standard/table; do not guess the gauge.
+
+- Rectangular duct developed area: `A = 2 × (W + H) × L`; circular duct developed area: `A = π × D × L`. Convert all dimensions to metres before reporting `m²`.
+- State whether the area includes fittings, transitions, elbows, offsets, branches, plenums, end caps and connection allowances. Straight-run area is not total fabricated area.
+- Do not double-count shared faces, overlapping segments, duplicate entities or fitting geometry already counted in another item.
+- Duct sheet wastage, fittings and supports are allowances; follow the allowance table in `cost-buildup.md` and never apply a blanket percentage.
+
+## 2. Developed duct surface-area takeoff (DXF)
+
+For duct BOQ items measured in m², use `scripts/duct_area.py` and mapping semantic `developed_surface_area_calculated`. Straight rectangular duct area = `2 × (W + H) × centerline_length`; round duct area = `π × D × centerline_length`. Read dimensions only from an explicit duct layer tag or explicit mapping fields (`width_mm`, `height_mm`, `diameter_mm`); never infer dimensions from polygon geometry. Require known `$INSUNITS` (or an explicitly approved `--units-per-m` override). Duplicate centerline entities are suppressed using the existing DXF geometry key. INSERT fitting blocks are excluded from straight-run area and reported as separate `ITEM@FIT:<block>` rows with their count; their area is calculated only with `--fittings` and an engineer-approved table (`templates/duct_fittings_template.csv`: `block_name,size,area_m2_each,source,approval_status`, a size-specific row overriding `*`); otherwise they stay Pending. Never invent fitting areas. Sizes may also be read from drawing labels with mapping columns `size_source=text_labels`, `label_layer` and `label_max_distance_mm` (no default; the engineer states the search distance in drawing millimetres): each centerline takes the nearest `WxH`/`Ø D` label within range (TEXT/MTEXT at its insertion point, MLEADER and LEADER+MTEXT at the arrowhead, tag-block size attributes at the block insertion point; block-content MLEADERs are reported as unread), rows are grouped as `ITEM@<size>` with status `Calculated from text label — engineer review required`, and unlabelled or conflicting centerlines go to `ITEM@UNSIZED` with length only. Set `label_system` (SA/RA/EA/FA/OA/TA) so that labels of other air systems are ignored; without it, labels of several systems on the label layer hold every sized row. Parallel lines at a spacing equal to a duct dimension written on the drawing hold the row as a possible double-line drawing unless the engineer declares `duct_representation=centerline`. Lines inside closed outlines on the duct layer (diffuser symbols) are excluded and disclosed. Spot-check label assignment on the drawing before using these quantities. Missing sizes remain Unmeasured; unsupported entities remain Partial. This initial implementation does not quantify transitions, elbows, branches, insulation, or wastage; keep them as separate measured or pending items. Output status remains `Calculated from tag — engineer review required`, never verified. For theoretical net sheet mass, use `scripts/duct_mass.py AREA.csv templates/duct_material_specs.csv templates/smacna_gauge_lookup.csv -o DUCT_MASS.csv`. Populate the material-specification template per BOQ item with the project-adopted SMACNA edition, material and grade, pressure class in Pa, construction type, traceable density/source, project specification reference, and approval status. Populate the gauge lookup from the licensed project-adopted SMACNA standard with exact edition, material/grade, pressure class, rectangular/round shape, construction type, dimension interval, gauge, actual thickness, reinforcement type/spacing, table/page, and approval status. No default gauge or thickness is embedded. Only one exact approved lookup row may match; missing, unapproved, overlapping, mismatched, invalid, partial, or non-reconciling data stays Pending with blank mass. Mass is `developed_area_m2 × thickness_mm/1000 × density_kg_m3`; output is theoretical net straight-duct sheet mass only. Reinforcement, flanges, ties, accessories, insulation and wastage are not included in net sheet mass and must remain separate. Approval flags and references are recorded project declarations, not independently authenticated by the program.
+
+## 3. Sheet-metal mass extension
+
+For DXF duct takeoff, use `scripts/duct_area.py` only with explicit size tags/mapping dimensions and known drawing units. The semantic is `developed_surface_area_calculated`; missing size/centerline geometry remains unmeasured. For theoretical sheet mass, pass the resulting area CSV to `scripts/duct_mass.py` with `templates/duct_material_specs.csv` and `templates/smacna_gauge_lookup.csv` populated from the project's approved specification and licensed/verified SMACNA table. The tool requires the exact standard edition, material, pressure class, duct shape, construction type, dimension range, gauge, actual thickness, table/page provenance, approved material density and its source. It refuses missing, unapproved, or overlapping lookup rows. No SMACNA gauge table values or material density are embedded in the repository. Output is net sheet mass only; reinforcement, flanges, ties, accessories, insulation and wastage remain separate. Never label a calculated result verified without engineering approval.
+
+## 4. Required output per duct size/type/pressure-class group
+
+- Duct shape and material/grade.
+- Width × height or diameter, and measured length.
+- Developed surface area (`m²`) and the measurement basis.
+- Pressure class and construction type.
+- Selected thickness (`mm`), and gauge only when a verified gauge conversion is available.
+- SMACNA edition and exact table/selection reference.
+- Material density (`kg/m³`) or verified mass-per-area source.
+- Sheet-metal mass (`kg`), with reinforcement, fittings and accessories itemized separately where quantified.
+- Status and notes for missing inputs, assumptions, exclusions and engineering review.
+
+The workbook must let a reviewer trace each result: drawing/schedule dimensions → length and area → SMACNA thickness selection → density → mass. Missing or ambiguous pressure class, material, dimensions or standard table data gives `HOLD / NEEDS INPUT`, never a guessed thickness or weight.
+
+## 5. Related modules
+
+- Insulation, cladding, dampers, diffusers and grilles are separate BOQ items: measure and price them separately (`cost-buildup.md`).
+- Duct leakage testing and TAB: `testing-commissioning.md`.
