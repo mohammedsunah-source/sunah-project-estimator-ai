@@ -48,6 +48,8 @@ jobs:
           assert len(metadata["description"]) <= 300
           print("SKILL.md frontmatter: valid YAML")
           PY
+      - name: Run planning engine tests
+        run: python -m unittest discover -s tests -p 'test_planning_*.py' -v
       - name: Run regression suites
         shell: bash
         run: |
@@ -66,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           grep -q '^version: 1.10.8$' SKILL.md
-          python -m compileall -q scripts tests
+          python -m compileall -q planning scripts tests
 
   legacy-hostile-harness:
     runs-on: ubuntu-latest
