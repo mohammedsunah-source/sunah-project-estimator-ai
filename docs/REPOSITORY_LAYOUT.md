@@ -1,14 +1,16 @@
 # Repository layout
 
-Editable source-of-truth structure:
+The active editable source-of-truth is the unpacked root-level source tree for the current skill release, v1.10.9 (the version field in `SKILL.md` is authoritative).
 
-- `SKILL.md` — skill instructions and version.
-- `scripts/` — deterministic Python processing and validation scripts, including the legacy DXF takeoff and the multi-format drawing intake adapter.
+- `SKILL.md` — current skill instructions and release metadata.
+- `scripts/` — deterministic Python processing and validation scripts, including legacy DXF takeoff, multi-format drawing intake, BOQ reconciliation, developed duct-area calculation, and evidence-gated duct sheet-mass calculation.
 - `references/` — engineering methodology and workflow references.
 - `templates/` — editable CSV/Markdown templates.
-- `tests/` — deterministic, adversarial, regression and adapter integration tests.
+- `tests/` — deterministic, adversarial, regression, stress, and adapter integration tests.
 - `examples/` — sanitized fixtures and expected outputs.
 - `assets/` — visual assets (binary files may be managed separately).
 - `.github/workflows/tests.yml` — automated regression execution.
 
-The historical v1.10.7 ZIP under `imports/` is an archived import artifact. The unpacked source folders are the files to edit and test. Feature work should be developed on isolated branches and reviewed through pull requests; do not merge into `main` without explicit approval.
+The ZIP under `imports/` is the historical v1.10.7 package archive. It is not the active source tree. It must not be re-imported over the newer v1.10.9 source. See [SOURCE_TREE_MANIFEST.md](SOURCE_TREE_MANIFEST.md).
+
+Feature work should be developed on isolated branches and reviewed through pull requests. Direct changes to `main` require explicit user authorization.
