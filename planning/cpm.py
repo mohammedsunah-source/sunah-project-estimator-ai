@@ -159,27 +159,28 @@ def calculate_cpm(activities: Iterable[Activity]) -> ScheduleResult:
             critical=(total_float == 0),
         )
 
-    # Return one deterministic zero-float path. All zero-float activities remain
-    # available in the activity map, including activities on alternate critical paths.
-    critical_path: list[str] = []
+    # A representative path follows only tight, zero-float dependency edges.
+    tight_successors: dict[str, list[str]] = defaultdict(list)
+    tight_predecessors: dict[str, list[str]] = defaultdict(list)
+    for predecessor_id, successor_id, offset in edges:
+        if (scheduled[predecessor_id].critical and scheduled[successor_id].critical
+                and early_start[successor_id] == early_start[predecessor_id] + offset):
+            tight_successors[predecessor_id].append(successor_id)
+            tight_predecessors[successor_id].append(predecessor_id)
+
     starts = sorted(
-        key for key, activity in by_id.items()
-        if scheduled[key].critical and not activity.dependencies
+        key for key, item in scheduled.items()
+        if item.critical and not tight_predecessors[key]
     )
+    critical_path: list[str] = []
     if starts:
         current = starts[0]
         critical_path.append(current)
-        while True:
-            next_ids = sorted(
-                successor_id for successor_id, _ in successors[current]
-                if scheduled[successor_id].critical
-            )
-            if not next_ids:
-                break
-            next_id = next_ids[0]
+        while tight_successors[current]:
+            next_id = sorted(tight_successors[current])[0]
             if next_id in critical_path:
                 break
+            critical_path.append(next_id)
             current = next_id
-            critical_path.append(current)
 
     return ScheduleResult(project_duration, scheduled, tuple(critical_path))
