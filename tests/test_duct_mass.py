@@ -55,4 +55,17 @@ with tempfile.TemporaryDirectory() as d:
         write(table,tf,[{**base_table,"thickness_mm":"-0.8"}]);duct_mass.calculate(area,spec,table);invalid=False
     except ValueError: invalid=True
     check("negative sheet thickness is rejected",invalid)
-print("RESULT: 10/10 duct mass adversarial checks passed")
+    # 120-floor tower: ten duct sizes, each represents 120 straight 10 m runs.
+    sizes=[(500+i*50,300+i*20) for i in range(10)]
+    area_rows=[];spec_rows=[];table_rows=[];expected=0.0
+    for i,(w,h) in enumerate(sizes):
+        item=f"TOWER-{i+1}";dim=max(w,h);a=2*(w+h)/1000*1200;th=0.6+i*0.05
+        area_rows.append({"item_id":item,"layer":f"D-{w}x{h}","qty":str(a),"unit":"m2","width_mm":str(w),"height_mm":str(h),"diameter_mm":"","status":"Calculated from tag — engineer review required"})
+        spec_rows.append({**base_spec,"item_id":item})
+        table_rows.append({**base_table,"min_dimension_mm":str(dim),"max_dimension_mm":str(dim),"gauge":f"TEST-{i+1}","thickness_mm":str(th),"source_page":f"TEST-PAGE-{i+1}"})
+        expected+=a*(th/1000)*7850
+    write(area,af,area_rows);write(spec,sf,spec_rows);write(table,tf,table_rows)
+    tower=duct_mass.calculate(area,spec,table)
+    check("120-floor / 1,200-run mass stress: all ten size classes calculated",len(tower)==10 and all(x["net_sheet_mass_kg"]!="" for x in tower))
+    check("120-floor mass stress: aggregate net sheet mass matches independent sum",abs(sum(float(x["net_sheet_mass_kg"]) for x in tower)-expected)<0.01)
+print("RESULT: 12/12 duct mass adversarial checks passed")
