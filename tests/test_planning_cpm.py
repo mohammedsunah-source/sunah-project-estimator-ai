@@ -26,6 +26,29 @@ class CPMTests(unittest.TestCase):
         self.assertEqual(result.activities["B"].total_float, 3)
         self.assertEqual(result.activities["A"].total_float, 0)
 
+    def test_two_independent_critical_paths(self):
+        result = calculate_cpm([
+            Activity("A", 5), Activity("B", 3, (Dependency("A"),)),
+            Activity("C", 5), Activity("D", 3, (Dependency("C"),)),
+            Activity("E", 2),
+        ])
+        self.assertEqual(result.project_duration, 8)
+        for activity_id in ("A", "B", "C", "D"):
+            self.assertTrue(result.activities[activity_id].critical)
+            self.assertEqual(result.activities[activity_id].total_float, 0)
+        self.assertEqual(result.activities["E"].total_float, 6)
+        self.assertIn(result.critical_path, (("A", "B"), ("C", "D")))
+
+    def test_negative_lag_is_applied_without_negative_project_start(self):
+        result = calculate_cpm([
+            Activity("A", 5),
+            Activity("B", 3, (Dependency("A", "FS", -2),)),
+        ])
+        self.assertEqual(result.activities["B"].early_start, 3)
+        self.assertEqual(result.project_duration, 6)
+        self.assertEqual(result.activities["A"].total_float, 0)
+        self.assertEqual(result.activities["B"].total_float, 0)
+
     def test_all_four_relationship_types(self):
         cases = [("FS", 0, 5), ("SS", 2, 2), ("FF", 2, 4), ("SF", 4, 1)]
         for relation, lag, expected_start in cases:
@@ -44,6 +67,12 @@ class CPMTests(unittest.TestCase):
         self.assertEqual(result.project_duration, 2)
         self.assertEqual(result.activities["M"].early_start, 2)
         self.assertEqual(result.activities["M"].early_finish, 2)
+
+    def test_disconnected_activities_are_scheduled_from_project_start(self):
+        result = calculate_cpm([Activity("LONG", 7), Activity("SHORT", 2)])
+        self.assertEqual(result.project_duration, 7)
+        self.assertEqual(result.activities["LONG"].total_float, 0)
+        self.assertEqual(result.activities["SHORT"].total_float, 5)
 
     def test_empty_schedule(self):
         result = calculate_cpm([])
@@ -64,6 +93,10 @@ class CPMTests(unittest.TestCase):
                 Activity("A", 1, (Dependency("B"),)),
                 Activity("B", 1, (Dependency("A"),)),
             ])
+
+    def test_rejects_self_dependency(self):
+        with self.assertRaisesRegex(ValueError, "depend on itself"):
+            calculate_cpm([Activity("A", 1, (Dependency("A"),))])
 
     def test_rejects_invalid_duration_relationship_and_lag(self):
         with self.assertRaisesRegex(ValueError, "non-negative"):
