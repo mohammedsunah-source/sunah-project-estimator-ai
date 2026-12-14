@@ -26,6 +26,8 @@ jobs:
           test -f SKILL.md
           test -f scripts/dxf_takeoff.py
           test -f scripts/drawing_reader.py
+          test -f scripts/common.py
+          test -f scripts/run_estimate.py
           test -f tests/run_tests.py
           test -f references/estimating-methodology.md
       - name: Install system and Python test dependencies
@@ -44,7 +46,7 @@ jobs:
           _, frontmatter, _ = text.split("---", 2)
           metadata = yaml.safe_load(frontmatter)
           assert metadata["name"] == "sunah-project-estimator-ai"
-          assert metadata["version"] == "1.11.0"
+          assert metadata["version"] == "1.12.0"
           assert len(metadata["description"]) <= 300
           print("SKILL.md frontmatter: valid YAML")
           PY
@@ -64,6 +66,7 @@ jobs:
           python tests/test_review_round2.py
           python tests/test_examples_reproducible.py
           python tests/test_release_v1110.py
+          python tests/test_release_v1120.py
           python -m unittest discover -s tests -p 'test_drawing_reader.py'
           python -m unittest discover -s tests -p 'test_reconciliation_evidence_gate.py'
           python tests/stress_20000_offers.py 20000
@@ -71,7 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q '^version: 1.11.0$' SKILL.md
+          grep -q '^version: 1.12.0$' SKILL.md
           python -m compileall -q scripts tests
 
   legacy-hostile-harness:

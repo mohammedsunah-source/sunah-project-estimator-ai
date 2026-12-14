@@ -22,9 +22,10 @@ with "Total..." (e.g. "Total station survey") is screened as a normal line item.
 A finding is a question for the engineer, not a conclusion. Exit code is 0 even when
 findings exist, so a pipeline never aborts silently; read the summary and the CSV.
 """
-import argparse, csv, io, math, re, sys, os
+import argparse, csv, math, re, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unit_registry import canonical_unit, unit_family
+from common import strict_number as num, read_table, formula_safe_text as safe
 
 ALIASES = {
     "item_id": ["item_id", "item id", "item", "id", "item no", "item no.", "ref", "no", "no.", "بند", "رقم البند"],
@@ -45,56 +46,21 @@ DASHES = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "
 GRAND = re.compile(r"grand|الإجمالي\s+العام|إجمالي\s+عام|اجمالي\s+عام|الاجمالي\s+العام|المجموع\s+الكلي|المجموع\s+العام|الإجمالي\s+الكلي|الاجمالي\s+الكلي|إجمالي\s+كلي|اجمالي\s+كلي", re.I)
 def norm_id(s): return re.sub(r"\s+", "", s.translate(DASHES)).upper()
 
-THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
-
-def num(x):
-    """Strict number parser. '1,234.5' is accepted; '1,5' / '1.234,5' (ambiguous decimal comma) is NOT guessed."""
-    s = str(x).replace("\u00a0", "").replace(" ", "").strip()
-    if not s: return None
-    if "," in s:
-        if not THOUSANDS.fullmatch(s): return None
-        s = s.replace(",", "")
-    try:
-        v = float(s)
-        return v if math.isfinite(v) else None
-    except (ValueError, TypeError):
-        return None
 
 def fmt(v):
     return f"{v:,.2f}" if abs(v) < 1e12 else f"{v:.3e}"
-
-def read_rows(path):
-    """Read CSV with encoding fallback and delimiter detection. Returns (headers, rows, notes)."""
-    raw = open(path, "rb").read(); notes = []
-    if raw[:2] == b"PK": raise ValueError("this is a zipped/Excel file (.xlsx), not CSV - export the sheet as CSV first")
-    if b"\x00" in raw and not raw.startswith((b"\xff\xfe", b"\xfe\xff")): raise ValueError("file contains binary data, not CSV text")
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")): text = raw.decode("utf-16")
-    else:
-        try: text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = raw.decode("cp1256", errors="replace"); notes.append("file is not UTF-8; decoded as Windows-1256 (Arabic) - verify characters")
-    first = next((ln for ln in text.splitlines() if ln.strip()), "")
-    delim = max([",", ";", "\t", "|"], key=lambda d: first.count(d))
-    if first.count(delim) == 0: delim = ","
-    if delim != ",": notes.append(f"delimiter detected as {delim!r}")
-    rd = csv.DictReader(io.StringIO(text, newline=""), delimiter=delim)
-    heads = rd.fieldnames or []
-    return heads, list(rd), notes
-
-def safe(s):
-    s = "" if s is None else str(s)
-    return "'" + s if s.lstrip()[:1] in ("=", "+", "-", "@") else s
 
 def norm_desc(s):
     return re.sub(r"[^\w\u0600-\u06FF]+", " ", (s or "").lower()).strip()
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("boq"); ap.add_argument("-o", required=True)
+    ap.add_argument("boq", help="BOQ as CSV or .xlsx"); ap.add_argument("-o", required=True)
+    ap.add_argument("--sheet", help="worksheet name when the BOQ is .xlsx (default: first sheet)")
     ap.add_argument("--amount-tol", type=float, default=0.01, help="absolute tolerance for qty*rate and totals (default 0.01)")
     a = ap.parse_args()
     try:
-        heads, rows, notes = read_rows(a.boq)
+        heads, rows, notes = read_table(a.boq, a.sheet)
     except (OSError, ValueError) as e:
         print(f"ERROR: cannot read {a.boq}: {getattr(e, 'strerror', None) or e}", file=sys.stderr); sys.exit(2)
     for nt in notes: print("NOTE:", nt, file=sys.stderr)

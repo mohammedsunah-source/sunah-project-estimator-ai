@@ -16,45 +16,25 @@ is accepted (no rejected/held status), numeric and non-negative, in the same can
 with the same measurement semantics, and comes from a different layer. Otherwise the item is
 reported as "Multiple takeoff rows" with the reason, and nothing is compared.
 """
-import argparse, csv, sys, math, re, os
+import argparse, csv, sys, math, os
 from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unit_registry import canonical_unit
-
-THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
+from common import strict_number as num, read_table, formula_safe_text
 
 def safe(value):
     """Neutralize spreadsheet formula payloads while preserving plain numeric values."""
-    s = "" if value is None else str(value)
-    stripped = s.lstrip()
-    lead = stripped[:1]
-    numeric_text = stripped[:-1] if stripped.endswith("%") else stripped
-    try:
-        numeric = math.isfinite(float(numeric_text))
-    except (ValueError, TypeError):
-        numeric = False
-    if lead in ("=", "@") or (lead in ("+", "-") and not numeric):
-        return "'" + s
-    return s
+    return formula_safe_text(value, keep_numeric=True)
 
 def load(p):
-    with open(p, encoding="utf-8-sig", newline="") as fh:
-        return list(csv.DictReader(fh))
-
-def num(x):
-    """Strict numeric parser; accept US thousands, reject ambiguous decimal commas."""
-    s = str(x).replace("\u00a0", "").replace(" ", "").strip()
-    if not s:
-        return None
-    if "," in s:
-        if not THOUSANDS.fullmatch(s):
-            return None
-        s = s.replace(",", "")
+    """Read a CSV or .xlsx table (BOQ or takeoff)."""
     try:
-        v = float(s)
-        return v if math.isfinite(v) else None
-    except (ValueError, TypeError):
-        return None
+        _, rows, notes = read_table(p)
+    except ValueError as e:
+        sys.exit(f"ERROR: {p}: {e}")
+    for note in notes: print(f"NOTE: {p}: {note}", file=sys.stderr)
+    return rows
+
 
 REJECTED_MARKERS = ("rejected", "unverified", "partial", "not measured",
                     "unsupported", "failed", "mapping-dependent", "hold")
