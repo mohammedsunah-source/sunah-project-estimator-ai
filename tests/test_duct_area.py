@@ -5,9 +5,11 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0,os.path.join(ROOT,"scripts"))
 import duct_area
 
+passed=[]
 def check(name, cond):
     print(("PASS " if cond else "FAIL ")+name)
     if not cond: raise AssertionError(name)
+    passed.append(name)
 
 def pairs(*items): return "".join(f"{c}\n{v}\n" for c,v in items)
 def fixture(path, units=4, entities=""):
@@ -77,4 +79,6 @@ with tempfile.TemporaryDirectory() as d:
     check("120-floor / 1,200-run stress: ten sizes calculated",len(tower)==10 and all(abs(float(x["centerline_length_m"])-1200)<1e-9 for x in tower))
     check("120-floor stress: total developed area independently sums",abs(sum(float(x["qty"]) for x in tower)-sum(2*(w+h)/1000*1200 for w,h in sizes))<1e-4)
 check("formula injection in duct-area CSV neutralized", duct_area.safe_csv_value("  =1+1").startswith("'  ="))
-print("RESULT: 12/12 duct-area adversarial checks passed")
+check("ordinary CSV text is preserved", duct_area.safe_csv_value("Duct item") == "Duct item")
+check("numeric CSV values are preserved", duct_area.safe_csv_value(26.5) == 26.5)
+print(f"RESULT: {len(passed)}/{len(passed)} duct-area adversarial checks passed")
