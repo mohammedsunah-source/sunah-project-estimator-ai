@@ -153,8 +153,9 @@ def lookup(spec, shape, dimension, table):
     return row, ""
 
 def safe_csv_value(value):
-    if isinstance(value, str) and value.lstrip(" \\t\\r\\n").startswith(("=", "+", "-", "@")):
+    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
         return "'" + value
+    return value
     return value
 
 def calculate(area_csv, spec_csv, table_csv):
