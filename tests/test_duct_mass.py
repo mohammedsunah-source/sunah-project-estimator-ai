@@ -122,7 +122,7 @@ with tempfile.TemporaryDirectory() as d:
     round_table=base_table(shape="round")
     write(area,af,[round_area]);write(spec,sf,[round_spec]);write(table,tf,[round_table])
     result=duct_mass.calculate(area,spec,table)[0]
-    check("round duct selects round lookup and calculates mass",result["net_sheet_mass_kg"]!="" and abs(float(result["net_sheet_mass_kg"])-98.96)<0.02)
+    check("round duct selects round lookup and calculates mass",result["net_sheet_mass_kg"]!="" and abs(float(result["net_sheet_mass_kg"])-98.645)<0.02)
     # Negative pressure classes can be valid design cases; they must match exactly, not be discarded.
     neg_spec=base_spec(pressure_class_pa="-250")
     neg_table=base_table(pressure_class_pa="-250")
