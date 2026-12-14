@@ -10,6 +10,8 @@ import csv
 import math
 import sys
 
+from common import formula_safe_cell as safe_csv_value
+
 SPEC_FIELDS = {"item_id", "standard", "edition", "material", "material_grade",
                "pressure_class_pa", "construction_type", "density_kg_m3",
                "density_source", "project_spec_ref", "approval_status"}
@@ -151,11 +153,6 @@ def lookup(spec, shape, dimension, table):
     if row["approval_status"].strip().casefold() != "approved":
         return None, "Pending — matching gauge lookup row is not approved"
     return row, ""
-
-def safe_csv_value(value):
-    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
-        return "'" + value
-    return value
 
 def calculate(area_csv, spec_csv, table_csv):
     areas = read_csv(area_csv, {"item_id", "qty", "status", "width_mm", "height_mm", "diameter_mm", "unit"})

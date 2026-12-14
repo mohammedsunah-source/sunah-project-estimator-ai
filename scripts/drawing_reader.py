@@ -153,7 +153,7 @@ def read_dxf(path: Path) -> dict[str, Any]:
                                     points[(i+1) % len(points)][0] * points[i][1]
                                     for i in range(len(points)))
                         item["area_drawing_units2"] = abs(area2) / 2.0
-            elif kind in {"TEXT", "MTEXT", "DIMENSION", "LEADER", "MLEADER", "ATTRIB", "ATTDEF"}:
+            elif kind in {"TEXT", "MTEXT", "DIMENSION", "LEADER", "MLEADER", "MULTILEADER", "ATTRIB", "ATTDEF"}:
                 item["measurement_status"] = "annotation_not_measured"
                 result["coverage"]["annotation"] += 1
                 result["items"].append(item)

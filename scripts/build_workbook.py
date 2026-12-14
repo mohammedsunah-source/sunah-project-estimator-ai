@@ -34,9 +34,20 @@ supplier and BOQ reference. Missing/invalid tax or freight remains blank; suppli
 The flag is a screening aid, not an award recommendation. The script cannot authenticate
 that a source or verification status is genuine; an engineer must inspect the evidence.
 """
-import argparse, csv, io, math, re, sys, os
+import argparse, re, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unit_registry import canonical_unit, is_known_unit
+from common import strict_number as num, read_table, formula_safe_text as safe_text
+
+def load(p, quiet=False):
+    """Read a CSV or .xlsx input table; a clean error (not a traceback) if it cannot be read."""
+    if not p: return []
+    try:
+        _, rows, notes = read_table(p)
+    except ValueError as e:
+        sys.exit(f"ERROR: {p}: {e}")
+    for note in notes: print(f"NOTE: {p}: {note}", file=sys.stderr)
+    return rows
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
@@ -47,25 +58,6 @@ REQUIRED = ["supplier", "boq_ref", "description", "manufacturer_model", "complia
             "tax_pct", "freight", "lead_time", "validity", "source", "verification"]
 OPTIONAL_EVIDENCE = ["tax_basis", "tax_source", "tax_date", "tax_jurisdiction", "tax_effective_date", "tax_publisher", "tax_applicability", "tax_confidence",
                      "freight_basis", "freight_source", "freight_date", "freight_scope", "freight_publisher", "freight_inclusions", "freight_exclusions", "freight_confidence"]
-
-def load(p, quiet=False):
-    """Read CSV with encoding fallback and delimiter detection; clean error if the file cannot be read."""
-    if not p: return []
-    try: raw = open(p, "rb").read()
-    except OSError as e:
-        sys.exit(f"ERROR: cannot read {p}: {e.strerror or e}")
-    if raw[:2] == b"PK": sys.exit(f"ERROR: {p} is a zipped/Excel file (.xlsx), not CSV - export the sheet as CSV first")
-    if b"\x00" in raw and not raw.startswith((b"\xff\xfe", b"\xfe\xff")): sys.exit(f"ERROR: {p} contains binary data, not CSV text")
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")): text = raw.decode("utf-16")
-    else:
-        try: text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = raw.decode("cp1256", errors="replace"); print(f"NOTE: {p} is not UTF-8; decoded as Windows-1256 - verify characters", file=sys.stderr)
-    first = next((ln for ln in text.splitlines() if ln.strip()), "")
-    delim = max([",", ";", "\t", "|"], key=lambda d: first.count(d))
-    if first.count(delim) == 0: delim = ","
-    if delim != ",": print(f"NOTE: {p}: delimiter detected as {delim!r}", file=sys.stderr)
-    return list(csv.DictReader(io.StringIO(text, newline=""), delimiter=delim))
 
 def header(ws, cols):
     ws.append([safe_text(x) for x in cols])
@@ -83,20 +75,6 @@ def widths(ws):
     for i, width in enumerate(maxima, 1):
         ws.column_dimensions[get_column_letter(i)].width = min(48, max(12, width + 2))
 
-THOUSANDS = re.compile(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?")
-
-def num(x):
-    """Strict parser: '1,234.5' accepted; ambiguous decimal commas ('1,5', '1.234,50') are rejected, never guessed."""
-    s = str(x).replace("\u00a0", "").replace(" ", "").strip()
-    if not s: return None
-    if "," in s:
-        if not THOUSANDS.fullmatch(s): return None
-        s = s.replace(",", "")
-    try:
-        v = float(s)
-        return v if math.isfinite(v) else None
-    except (ValueError, TypeError):
-        return None
 
 def canon_unit(u):
     return canonical_unit(u) or (u or "").strip().lower()
@@ -114,14 +92,6 @@ def normalize_freight_basis(value):
     return (value or "").strip()
 
 KNOWN_UNITS = set(__import__("unit_registry").UNIT_ALIASES)
-
-def safe_text(value):
-    """Prevent untrusted CSV text from becoming an Excel formula."""
-    s = "" if value is None else str(value)
-    first = s.lstrip(" \t\r\n")[:1]
-    if first in ("=", "+", "-", "@"):
-        return "'" + s
-    return s
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("lines"); ap.add_argument("-o", required=True)

@@ -10,8 +10,9 @@ Size tags read from layer names / size_text are millimetres with 3-4 digits:
 A bare number after DUCT (e.g. M-DUCT-2024) is not a size.
 
 Size from drawing labels: set size_source=text_labels and label_max_distance_mm (and
-optionally label_layer) in the mapping. Each centerline takes the size of the TEXT/MTEXT
-label(s) within that distance (%%c is read as Ø); results are one row per size
+optionally label_layer) in the mapping. Each centerline takes the size of the label(s)
+within that distance (%%c is read as Ø). Labels are TEXT/MTEXT (insertion point), MLEADER
+and LEADER+MTEXT (arrowhead point) and tag-block attributes (block insertion point); results are one row per size
 (item_id@800x500). Centerlines with no label, or labels of different sizes in range, are
 reported as item_id@UNSIZED and never given a guessed size.
 
@@ -38,6 +39,8 @@ import sys
 from collections import defaultdict
 
 import dxf_takeoff as dxf
+
+from common import formula_safe_cell as safe_csv_value
 
 RECT = re.compile(r"(?:^|[^A-Z0-9.])(?:D|DUCT)[-_ ]*(\d{3,4})\s*[xX×]\s*(\d{3,4})(?:$|[^0-9.])", re.I)
 RECT_TEXT = re.compile(r"(?:^|[^A-Z0-9.])(?:(?:D|DUCT)[-_ ]*)?(\d{3,4})\s*[xX×]\s*(\d{3,4})(?:$|[^0-9.])", re.I)  # size_text only
@@ -126,11 +129,6 @@ def double_line_pairs(segments, offsets_m, tol=DOUBLE_LINE_TOL):
                     if min(t2, s2) - max(t1, s1) > 0:
                         found += 1; break
     return found
-
-def safe_csv_value(value):
-    if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
-        return "'" + value
-    return value
 
 TEXT_FORMAT = re.compile(r"\\[A-Za-z][^;\\]*;|\\[A-Za-z]")
 
@@ -275,6 +273,106 @@ def evaluate(row, path, layer, ents, shape, vals, size_source, scale, unit_name)
               "evidence":f"{path}:{layer}; $INSUNITS={unit_name}; size_source={size_source}; fitting_blocks_excluded={fitting_count}; {'; '.join(notes)}"}
     return {**row, **common}, blocks
 
+def _first_xy(data, xcode=10, ycode=20):
+    x = y = None
+    for c, v in data:
+        if c == xcode and x is None: x = v
+        elif c == ycode and x is not None and y is None: y = v; break
+    try:
+        return float(x), float(y)
+    except (TypeError, ValueError):
+        return None
+
+def _mleader_parts(ent):
+    """Text, text location and arrowhead points of an MLEADER (DXF group-code structure).
+
+    CONTEXT_DATA{ (300) holds the MText content (304) and text location (12/22); each
+    LEADER_LINE{ (304 marker) starts with its vertices (10/20), the first being the
+    arrowhead, which is the point the label refers to.
+    """
+    depth, text, loc, arrows, line_open = [], [], None, [], False
+    xs = None
+    for c, v in ent["data"]:
+        if c in (300, 302) and v.endswith("{"):
+            depth.append(v); continue
+        if c == 304 and v == "LEADER_LINE{":
+            depth.append(v); line_open = True; continue
+        if c in (301, 303, 305) and v == "}":
+            if depth: depth.pop()
+            continue
+        top = depth[-1] if depth else ""
+        if top == "CONTEXT_DATA{":
+            if c == 304: text.append(v)
+            elif c == 12: xs = v
+            elif c == 22 and xs is not None and loc is None:
+                try: loc = (float(xs), float(v))
+                except ValueError: pass
+        elif top == "LEADER_LINE{" and line_open:
+            if c == 10: xs = v
+            elif c == 20 and xs is not None:
+                try: arrows.append((float(xs), float(v)))
+                except ValueError: pass
+                line_open = False
+    return " ".join(text), loc, arrows
+
+def collect_labels(entities, label_layer, scale):
+    """Duct size labels on label_layer as (x, y, size) points in metres.
+
+    TEXT/MTEXT: insertion point. MLEADER: each arrowhead (text location if it has no leader
+    line). LEADER + MTEXT annotation: the leader's first vertex. ATTRIB of a tag block: the
+    block insertion point. Returns labels, counts per kind, and the ids of tag INSERTs.
+    """
+    clean = lambda s: label_text({"data": [(1, s)]})
+    labels, stats, tag_inserts = [], {"read": defaultdict(int), "unreadable_mleader": 0}, set()
+    on_layer = _layer_entities(entities, label_layer)
+    by_handle, attrib_owner, current = {}, {}, None
+    for e in entities:
+        for c, v in e["data"]:
+            if c == 5: by_handle[v] = e; break
+        # ATTRIBs follow their INSERT (66=1) in the file, up to SEQEND.
+        if e["type"] == "INSERT":
+            current = e if any(c == 66 and str(v).strip() == "1" for c, v in e["data"]) else None
+        elif e["type"] == "ATTRIB":
+            if current is not None: attrib_owner[id(e)] = current
+        else:
+            current = None
+    def add(x, y, size, kind):
+        x, y = x * scale, y * scale
+        if math.isfinite(x) and math.isfinite(y):
+            labels.append((x, y, size)); stats["read"][kind] += 1
+    leader_texts = set()
+    for e in on_layer:
+        if e["type"] == "LEADER":
+            ann = next((v for c, v in e["data"] if c == 340), None)
+            mt = by_handle.get(ann)
+            pt = _first_xy(e["data"])
+            if mt is not None and pt and mt["type"] == "MTEXT":
+                size = label_size(label_text(mt))
+                if size:
+                    add(pt[0], pt[1], size, "LEADER"); leader_texts.add(id(mt))
+    for e in on_layer:
+        if e["type"] in ("TEXT", "MTEXT"):
+            if id(e) in leader_texts: continue
+            size = label_size(label_text(e)); pt = _first_xy(e["data"])
+            if size and pt: add(pt[0], pt[1], size, e["type"])
+        elif e["type"] in ("MULTILEADER", "MLEADER"):
+            text, loc, arrows = _mleader_parts(e)
+            if not text.strip():
+                stats["unreadable_mleader"] += 1; continue
+            size = label_size(clean(text))
+            if not size: continue
+            for x, y in (arrows or ([loc] if loc else [])):
+                add(x, y, size, "MLEADER")
+        elif e["type"] == "ATTRIB":
+            size = label_size(clean(next((v for c, v in e["data"] if c == 1), "")))
+            if not size: continue
+            owner = by_handle.get(next((v for c, v in e["data"] if c == 330), None))
+            if owner is None or owner["type"] != "INSERT": owner = attrib_owner.get(id(e))
+            pt = _first_xy(owner["data"]) if owner is not None and owner["type"] == "INSERT" else _first_xy(e["data"])
+            if owner is not None and owner["type"] == "INSERT": tag_inserts.add(id(owner))
+            if pt: add(pt[0], pt[1], size, "ATTRIB")
+    return labels, stats, tag_inserts
+
 def by_text_labels(row, path, layer, entities, scale, unit_name):
     """Split a duct layer into size groups using the nearest size labels.
 
@@ -292,19 +390,7 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
                  "evidence": f"{path}:{layer}"}], {}
     maxd_m = maxd / 1000.0
     label_layer = (row.get("label_layer") or "").strip() or layer
-    labels = []
-    for e in _layer_entities(entities, label_layer):
-        if e["type"] not in ("TEXT", "MTEXT"): continue
-        g = {}
-        for c, v in e["data"]: g.setdefault(c, v)
-        size = label_size(label_text(e))
-        if not size: continue
-        try:
-            x, y = float(g.get(10, "nan")) * scale, float(g.get(20, "nan")) * scale
-        except ValueError:
-            continue
-        if math.isfinite(x) and math.isfinite(y):
-            labels.append((x, y, size))
+    labels, label_stats, tag_inserts = collect_labels(entities, label_layer, scale)
     groups = defaultdict(list); other = []
     unsized_len = ambiguous_len = 0.0; used = set()
     for e in _layer_entities(entities, layer):
@@ -329,6 +415,7 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
         out.append(r)
     blocks = defaultdict(int)
     for e in other:
+        if id(e) in tag_inserts: continue      # a size-tag block is a label, not a fitting
         m = dxf.measure(e)
         if "block" in m: blocks[m["block"]] += int(m.get("count", 1))
     if unsized_len > 0 or ambiguous_len > 0:
@@ -341,6 +428,13 @@ def by_text_labels(row, path, layer, entities, scale, unit_name):
         out.append({**row, "qty": "", "status": "Unmeasured — no centerline geometry on layer", "evidence": f"{path}:{layer}"})
     if orphan and out:
         out[0]["evidence"] = out[0].get("evidence", "") + f"; {orphan} size label(s) on {label_layer} not within range of any centerline"
+    found = ", ".join(f"{n} {k}" for k, n in sorted(label_stats["read"].items()))
+    unread = label_stats["unreadable_mleader"]
+    if out:
+        out[0]["evidence"] = out[0].get("evidence", "") + f"; size labels read: {found or 'none'}"
+        if unread:
+            out[0]["evidence"] += (f"; {unread} MLEADER(s) on {label_layer} without readable text content "
+                                   "(block-content leaders are not read) — check them on the drawing")
     return out, blocks
 
 def calculate(path, mapping_path, units_per_m=None, fittings_path=None):
