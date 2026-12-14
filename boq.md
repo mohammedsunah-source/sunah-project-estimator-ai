@@ -26,6 +26,8 @@ Store description, item code, unit, quantity, source reference, measurement meth
 - Do not invent accessories, supports, valves, fittings, or allowances.
 - State measurement rules for linear, area, volume, count, weight, and assembly quantities.
 - For rectangular duct straight sections, sheet-metal surface area may be calculated as 2 × (width + height) × length with consistent units; elbows, transitions, fittings, and waste must be measured separately unless a documented method says otherwise.
+- When duct procurement/BOQ requires kg, continue from developed area with `scripts/duct_mass.py` and the approved material-specification/SMACNA lookup templates. Match item ID, SMACNA edition, material/grade, pressure class, construction type, shape, and dimension interval. Use only one approved exact lookup row; missing or ambiguous data remains Pending.
+- Theoretical net sheet mass = developed area (m²) × actual thickness (mm) / 1000 × verified material density (kg/m³). Keep reinforcement, flanges, ties, accessories, insulation, and wastage separate; do not add blanket percentages or infer gauge/thickness.
 
 ## Reconciliation
 - Compare drawing takeoff with BOQ and schedules by item, unit, location, and scope.
