@@ -3,8 +3,20 @@
 
 Only explicitly sized straight duct runs are quantified. Fittings, transitions,
 insulation and wastage remain separate/unmeasured unless separately engineered.
+
+Size tags read from layer names / size_text are millimetres with 3-4 digits:
+  rectangular  D-800x500, DUCT_800X500 (layer); 800×500 also accepted in size_text
+  round        D-500 (whole layer name), or an explicit marker: Ø500, DIA500, DIA 500
+A bare number after DUCT (e.g. M-DUCT-2024) is not a size. Sizes below 100 mm or in
+other units must be given explicitly in the mapping (width_mm/height_mm/diameter_mm).
+
+Ducts drawn as two parallel edge lines (double-line) instead of a centerline would
+double the length. When parallel overlapping segments are found at an offset equal
+to a duct dimension (±5 %), the row is HELD unless the mapping declares
+duct_representation=centerline (an engineer's explicit declaration, reported as such).
 """
 import argparse
+import bisect
 import csv
 import math
 import re
@@ -13,8 +25,12 @@ from collections import defaultdict
 
 import dxf_takeoff as dxf
 
-RECT = re.compile(r"(?:^|[^A-Z0-9])(?:D|DUCT)[-_ ]*(\d{2,4})\s*[xX×]\s*(\d{2,4})(?:$|[^0-9])", re.I)
-CIRC = re.compile(r"(?:^|[^A-Z0-9])(?:D|DUCT)[-_ ]*(?:D|DIA|Ø)?\s*(\d{2,4})(?:$|[^0-9])", re.I)
+RECT = re.compile(r"(?:^|[^A-Z0-9.])(?:D|DUCT)[-_ ]*(\d{3,4})\s*[xX×]\s*(\d{3,4})(?:$|[^0-9.])", re.I)
+RECT_TEXT = re.compile(r"(?:^|[^A-Z0-9.])(?:(?:D|DUCT)[-_ ]*)?(\d{3,4})\s*[xX×]\s*(\d{3,4})(?:$|[^0-9.])", re.I)  # size_text only
+CIRC_MARKED = re.compile(r"(?:^|[^A-Z0-9])(?:Ø|⌀|DIA\.?)[-_ ]*(\d{3,4})(?:$|[^0-9.])", re.I)
+CIRC_LAYER = re.compile(r"D[-_ ]?(\d{3,4})", re.I)   # whole layer name only, e.g. D-500
+DOUBLE_LINE_TOL = 0.05        # relative tolerance on the edge offset vs duct dimension
+PARALLEL_SIN = 1e-3           # |sin(angle)| below which two segments count as parallel
 DUCT_TERMS = ("duct", "ductwork", "airduct", "مجرى", "دكت", "dct", "sheet metal")
 
 def dimensions(row):
@@ -22,12 +38,12 @@ def dimensions(row):
     layer = (row.get("layer") or "").strip()
     for source, value in (("layer", layer), ("size_text", row.get("size_text") or "")):
         text = value.strip()
-        m = RECT.search(text)
+        m = (RECT if source == "layer" else RECT_TEXT).search(text)
         if m:
             w, h = map(int, m.groups())
             if w <= 0 or h <= 0: return None
             return ("rect", (w, h), source)
-        m = CIRC.search(text)
+        m = CIRC_MARKED.search(text) or (CIRC_LAYER.fullmatch(text) if source == "layer" else None)
         if m:
             dia = int(m.group(1))
             if dia > 0: return ("round", (dia,), source)
@@ -49,6 +65,53 @@ def perimeter(shape, dims_mm):
         w, h = dims_mm
         return 2.0 * (w + h) / 1000.0
     return math.pi * dims_mm[0] / 1000.0
+
+def _segments(m, scale):
+    """Straight segments (metres) of a measured LINE/polyline key; arcs are skipped."""
+    key = m.get("key") or ()
+    if not key: return []
+    if key[0] == "LINE":
+        (a, b) = key[1]
+        return [((a[0]*scale, a[1]*scale), (b[0]*scale, b[1]*scale))]
+    if key[0] in ("LW", "PL"):
+        pts, closed = key[1], key[2]
+        seq = list(pts) + ([pts[0]] if closed and len(pts) > 2 else [])
+        return [((p[0]*scale, p[1]*scale), (q[0]*scale, q[1]*scale))
+                for p, q in zip(seq, seq[1:]) if not (len(p) > 2 and abs(p[2]) > 1e-12)]
+    return []
+
+def double_line_pairs(segments, offsets_m, tol=DOUBLE_LINE_TOL):
+    """Count parallel, overlapping segment pairs whose separation matches a duct dimension.
+
+    That is the signature of a duct drawn by its two edges instead of its centerline.
+    Segments are grouped by direction and sorted by perpendicular offset, so the check
+    is O(n log n) rather than all pairs.
+    """
+    groups = defaultdict(list)
+    for (x1, y1), (x2, y2) in segments:
+        dx, dy = x2 - x1, y2 - y1
+        length = math.hypot(dx, dy)
+        if length <= 0: continue
+        ux, uy = dx / length, dy / length
+        if ux < -1e-12 or (abs(ux) <= 1e-12 and uy < 0): ux, uy = -ux, -uy
+        angle = round(math.degrees(math.atan2(uy, ux)) * 2) / 2   # 0.5° bins
+        nx, ny = -uy, ux
+        t1, t2 = sorted((x1 * ux + y1 * uy, x2 * ux + y2 * uy))
+        groups[angle].append((x1 * nx + y1 * ny, t1, t2, ux, uy))
+    found = 0
+    for angle, segs in groups.items():
+        candidates = segs + [s for a in (angle - 0.5, angle + 0.5) for s in groups.get(a, [])]
+        candidates.sort()
+        keys = [c[0] for c in candidates]
+        for c, t1, t2, ux, uy in segs:
+            for target in offsets_m:
+                lo = bisect.bisect_left(keys, c + target * (1 - tol))
+                hi = bisect.bisect_right(keys, c + target * (1 + tol))
+                for c2, s1, s2, vx, vy in candidates[lo:hi]:
+                    if abs(ux * vy - uy * vx) > PARALLEL_SIN: continue
+                    if min(t2, s2) - max(t1, s1) > 0:
+                        found += 1; break
+    return found
 
 def safe_csv_value(value):
     if isinstance(value, str) and value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
@@ -83,6 +146,7 @@ def calculate(path, mapping_path, units_per_m=None):
             shape, vals, size_source = dim
             layer = row["layer"].strip()
             total, seen, unsupported, fitting_count = 0.0, set(), [], 0
+            segments = []
             for ent in entities:
                 if ent["layer"] != layer or any(c == 67 and str(v).strip() == "1" for c,v in ent["data"]):
                     continue
@@ -98,6 +162,7 @@ def calculate(path, mapping_path, units_per_m=None):
                 if key in seen: continue
                 seen.add(key)
                 total += m["length"] * scale
+                segments.extend(_segments(m, scale))
             length_m = total
             p = perimeter(shape, vals)
             qty = p * length_m
@@ -106,6 +171,18 @@ def calculate(path, mapping_path, units_per_m=None):
             if fitting_count: notes.append(f"{fitting_count} INSERT fitting/block instances excluded; measure separately")
             status = "Calculated from tag — engineer review required"
             if unsupported: status = "Partial — review; unsupported geometry excluded"
+            representation = (row.get("duct_representation") or "").strip().lower()
+            offsets = sorted({v / 1000.0 for v in vals})
+            pairs = double_line_pairs(segments, offsets)
+            if pairs and representation != "centerline":
+                qty = ""
+                status = "Hold — possible double-line duct drawing; centerline not confirmed"
+                notes.append(f"{pairs} parallel overlapping segment pair(s) offset by a duct dimension: the layer may show duct "
+                             "edges, which would double the length. Provide a centerline layer, or declare "
+                             "duct_representation=centerline in the mapping after checking the drawing")
+            elif pairs:
+                notes.append(f"{pairs} parallel segment pair(s) at a duct-dimension offset; centerline representation declared "
+                             "in mapping (duct_representation=centerline) — engineer declaration, not verified by the tool")
             if length_m <= 0:
                 qty = ""
                 status = "Unmeasured — no supported centerline geometry"

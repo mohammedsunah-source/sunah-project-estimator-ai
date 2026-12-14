@@ -6,16 +6,21 @@ Usage:
   dxf_takeoff.py takeoff drawing.dxf mapping.csv -o takeoff.csv
 
 mapping.csv columns: layer,item_id,measure,unit,confidence,note
-  measure: length | count | area   (area = closed polylines only, net plan area)
+  measure: length | count | area   (area = closed polylines only, GROSS plan area:
+           each closed polyline is summed; nested polylines are flagged, never subtracted)
 Lengths are centerline/entity length in drawing units converted to metres using
 $INSUNITS (override with --units-per-m). Nothing is inferred from layer names:
 only layers listed in the engineer-approved mapping are quantified.
 Text, attributes, dimensions and leaders are annotation: ignored, not counted as unsupported.
+Text encoding: UTF-8 is tried first; otherwise the $DWGCODEPAGE header (e.g. ANSI_1256
+for Arabic) is honoured. Undecodable text is rejected, never replaced, so layer names
+cannot be silently corrupted or merged. Override with --encoding when confirmed.
+A layer mapped to more than one item with the same measure is held (double count).
 Limitations (reported, never hidden): arcs/splines/ellipses/hatches, bulged
 polyline segments and binary DXF/DWG are not measured; INSERT blocks are counted,
 not exploded; XREFs are not followed.
 """
-import argparse, csv, json, math, sys, re
+import argparse, codecs, csv, json, math, sys, re
 from datetime import date
 from collections import defaultdict
 
@@ -23,13 +28,46 @@ INSUNITS_TO_M = {1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1.0, 7: 1000.0, 3: 
 ANNOTATION = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF", "DIMENSION", "LEADER", "MLEADER", "VIEWPORT"}  # carry no quantity; ignored, not "unsupported"
 UNIT_NAMES = {0: "unitless", 1: "in", 2: "ft", 3: "mi", 4: "mm", 5: "cm", 6: "m", 7: "km"}
 
-def read_pairs(path):
+CODEPAGE = re.compile(rb"\$DWGCODEPAGE[ \t]*\r?\n[ \t]*3[ \t]*\r?\n[ \t]*([^\r\n]+)")
+
+def decode_dxf(raw, encoding=None):
+    """Decode ASCII-DXF bytes without silent replacement characters.
+
+    Order: explicit --encoding, then strict UTF-8 (R2007+ and plain ASCII files),
+    then the drawing's declared $DWGCODEPAGE (ANSI_nnnn -> cpnnnn). Anything else is
+    rejected: replacing bytes would corrupt (and could merge) layer names.
+    """
+    if encoding:
+        try:
+            codecs.lookup(encoding)
+            return raw.decode(encoding)
+        except LookupError:
+            raise SystemExit(f"Unknown text encoding {encoding!r}.")
+        except UnicodeDecodeError as exc:
+            raise SystemExit(f"DXF text cannot be decoded as {encoding}: {exc}")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    m = CODEPAGE.search(raw)
+    page = m.group(1).strip().decode("ascii", "replace") if m else ""
+    cp = re.fullmatch(r"(?i)ANSI_(\d{3,4})", page)
+    if not cp:
+        raise SystemExit("DXF text is not UTF-8 and declares no usable $DWGCODEPAGE "
+                         f"({page or 'missing'}); confirm the encoding and re-run with --encoding.")
+    name = f"cp{cp.group(1)}"
+    try:
+        codecs.lookup(name)
+        return raw.decode(name)
+    except (LookupError, UnicodeDecodeError) as exc:
+        raise SystemExit(f"DXF declares $DWGCODEPAGE={page} but cannot be decoded as {name}: {exc}")
+
+def read_pairs(path, encoding=None):
     with open(path, "rb") as fh:
-        head = fh.read(22)
-    if head.startswith(b"AutoCAD Binary DXF"):
+        raw = fh.read()
+    if raw.startswith(b"AutoCAD Binary DXF"):
         raise SystemExit("Binary DXF not supported: export ASCII DXF.")
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        lines = fh.read().splitlines()
+    lines = decode_dxf(raw, encoding).splitlines()
     if len(lines) % 2:
         raise SystemExit(f"Malformed DXF: odd number of group-code/value lines ({len(lines)}).")
     for i in range(0, len(lines), 2):
@@ -39,13 +77,13 @@ def read_pairs(path):
             raise SystemExit(f"Malformed DXF group code at line {i+1}: {lines[i]!r}")
         yield code, lines[i + 1].strip()
 
-def parse(path):
+def parse(path, encoding=None):
     header, entities = {}, []
     section = None
     cur = None
     last_var = None
     in_poly = None
-    for code, val in read_pairs(path):
+    for code, val in read_pairs(path, encoding):
         if code == 0:
             if val == "SECTION":
                 section = "?"
@@ -185,10 +223,47 @@ def measure(e):
         return dict(count=1, key=(t, tuple(v for c, v in d if c in (10, 20))))
     return dict(unsupported=True, key=None)
 
+def _inside(pt, poly):
+    """Ray-casting point-in-polygon; points on an edge count as inside."""
+    x, y = pt[0], pt[1]; inside = False; n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i][:2]; x2, y2 = poly[(i + 1) % n][:2]
+        cross = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1)
+        if abs(cross) <= 1e-9 * max(1.0, abs(x2 - x1) + abs(y2 - y1)) and \
+           min(x1, x2) - 1e-9 <= x <= max(x1, x2) + 1e-9 and min(y1, y2) - 1e-9 <= y <= max(y1, y2) + 1e-9:
+            return True
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+def nested_polygons(polys):
+    """Count closed polylines lying wholly inside another closed polyline (same layer).
+
+    Their gross areas are still summed by the takeoff, so the layer total may include
+    rooms inside a floor outline, holes, or shafts: the area is flagged, not corrected.
+    Polylines with bulged (arc) segments are only screened by their vertices.
+    """
+    boxes = []
+    for pts in polys:
+        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+        boxes.append((min(xs), min(ys), max(xs), max(ys), area(pts)))
+    nested = 0
+    for i, inner in enumerate(polys):
+        bi = boxes[i]
+        for j, outer in enumerate(polys):
+            if i == j: continue
+            bo = boxes[j]
+            if bo[4] <= bi[4] or bi[0] < bo[0] or bi[1] < bo[1] or bi[2] > bo[2] or bi[3] > bo[3]:
+                continue
+            if all(_inside(p, outer) for p in inner):
+                nested += 1; break
+    return nested
+
 def summarize(entities):
     layers = defaultdict(lambda: defaultdict(float))
     seen = set(); dups = defaultdict(int); warns = defaultdict(set); uns = defaultdict(int)
     blocks = defaultdict(lambda: defaultdict(int)); paper = defaultdict(int)
+    closed_polys = defaultdict(list)
     for e in entities:
         L = e["layer"]
         # Group code 67=1 identifies paper-space entities. Never mix sheet/layout
@@ -209,7 +284,13 @@ def summarize(entities):
         s["count"] += m.get("count", 0)
         if "block" in m: blocks[L][m["block"]] += 1
         if "warn" in m: warns[L].add(m["warn"])
-    return layers, dups, warns, uns, blocks, paper
+        if "area" in m and m["key"] and len(m["key"]) > 1: closed_polys[L].append(m["key"][1])
+    nested = {}
+    for L, polys in closed_polys.items():
+        if len(polys) > 1:
+            n = nested_polygons(polys)
+            if n: nested[L] = n
+    return layers, dups, warns, uns, blocks, paper, nested
 
 def scale(header, override):
     if override is not None:
@@ -221,8 +302,8 @@ def scale(header, override):
     return None, UNIT_NAMES.get(u, str(u))
 
 def cmd_inspect(a):
-    header, ents = parse(a.dxf)
-    layers, dups, warns, uns, blocks, paper = summarize(ents)
+    header, ents = parse(a.dxf, a.encoding)
+    layers, dups, warns, uns, blocks, paper, nested = summarize(ents)
     sc, un = scale(header, a.units_per_m)
     out = {"file": a.dxf, "insunits": un, "metres_per_unit": sc,
            "layers": {L: {k: round(v, 3) for k, v in s.items()} for L, s in layers.items()},
@@ -230,7 +311,8 @@ def cmd_inspect(a):
            "unsupported_entities": {f"{L}:{t}": n for (L, t), n in uns.items()},
            "warnings": {L: sorted(w) for L, w in warns.items()},
            "blocks": {L: dict(b) for L, b in blocks.items()},
-           "paper_space_entities_ignored": dict(paper)}
+           "paper_space_entities_ignored": dict(paper),
+           "nested_closed_polylines": dict(nested)}
     if sc is None:
         out["warning_units"] = "Drawing units unknown ($INSUNITS missing/0): confirm units before using any length."
     if a.json: print(json.dumps(out, indent=2)); return
@@ -240,7 +322,7 @@ def cmd_inspect(a):
     for L, s in sorted(layers.items()):
         print(f"{L:<24}{int(s['entities']):>6}{s['length']:>14.2f}{s['area']:>14.2f}{int(s['count']):>7}")
     for k, v in out.items():
-        if k in ("duplicate_entities_skipped", "unsupported_entities", "warnings", "paper_space_entities_ignored") and v: print(k, v)
+        if k in ("duplicate_entities_skipped", "unsupported_entities", "warnings", "paper_space_entities_ignored", "nested_closed_polylines") and v: print(k, v)
 
 def _norm_unit(value):
     return re.sub(r"[\s._-]+", "", (value or "").strip().lower()).replace("²", "2").replace("³", "3")
@@ -284,8 +366,8 @@ def validate_mapping(m, line_no):
     return approval_declared
 
 def cmd_takeoff(a):
-    header, ents = parse(a.dxf)
-    layers, dups, warns, uns, blocks, paper = summarize(ents)
+    header, ents = parse(a.dxf, a.encoding)
+    layers, dups, warns, uns, blocks, paper, nested = summarize(ents)
     sc, un = scale(header, a.units_per_m)
     if sc is None:
         raise SystemExit("Drawing units unknown: re-run with --units-per-m after confirming units.")
@@ -294,8 +376,15 @@ def cmd_takeoff(a):
         reader = csv.DictReader(fh)
         if not reader.fieldnames or not {"layer", "item_id", "measure", "unit"}.issubset(set(reader.fieldnames)):
             raise SystemExit("Mapping CSV requires columns: layer,item_id,measure,unit.")
+        mappings = []
         for line_no, m in enumerate(reader, start=2):
-            approved = validate_mapping(m, line_no)
+            mappings.append((line_no, m, validate_mapping(m, line_no)))
+        # One layer quantity assigned to several items under the same measure would be
+        # counted once per item. Hold every such row instead of silently double counting.
+        uses = defaultdict(list)
+        for line_no, m, _ in mappings:
+            uses[(m["layer"].strip(), m["measure"].strip().lower())].append(m["item_id"].strip())
+        for line_no, m, approved in mappings:
             L = m["layer"].strip(); s = layers.get(L)
             notes = []
             if s is None:
@@ -310,6 +399,13 @@ def cmd_takeoff(a):
                     rows.append({**m, "qty": "", "status": "Layer not found in drawing", "notes": ""})
                 continue
             meas = m["measure"].strip().lower()
+            shared = uses[(L, meas)]
+            if len(shared) > 1:
+                rows.append({**m, "qty": "", "status": "Hold — layer mapped to multiple items",
+                             "notes": f"layer {L!r} ({meas}) is mapped to items {', '.join(shared)}; "
+                                      "the same geometry would be counted for each. Split the geometry onto separate layers "
+                                      "or map the layer to one item.", "evidence": f"{a.dxf}:{L} ({un})"})
+                continue
             if meas == "length": q = s["length"] * sc
             elif meas == "area": q = s["area"] * sc * sc
             elif meas == "count": q = s["count"]
@@ -323,6 +419,11 @@ def cmd_takeoff(a):
                 notes.append("Mapping approval not evidenced: mapping_approved_by, mapping_approved_at and mapping_revision are required for approval status")
             status = ("Measured (mapping approval declared; engineer review still required)" if approved else "Unverified mapping — review")
             if any("NOT measured" in n for n in notes): status = "Partial — review"
+            nested_here = meas == "area" and nested.get(L)
+            if nested_here:
+                notes.append(f"{nested[L]} closed polylines lie inside another closed polyline on this layer; "
+                             "gross areas are summed and inner areas are NOT subtracted")
+            if nested_here: status = "Partial — review; nested closed polylines (area may be double counted)"
             rows.append({"layer": L, "item_id": m["item_id"], "measure": meas, "measurement_semantics": m.get("measurement_semantics", ""), "unit": m["unit"],
                          "confidence": m.get("confidence", ""), "mapping_approved_by": m.get("mapping_approved_by", ""),
                          "mapping_approved_at": m.get("mapping_approved_at", ""), "mapping_revision": m.get("mapping_revision", ""),
@@ -337,5 +438,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(); sp = p.add_subparsers(dest="cmd", required=True)
     i = sp.add_parser("inspect"); i.add_argument("dxf"); i.add_argument("--json", action="store_true"); i.add_argument("--units-per-m", type=float)
     t = sp.add_parser("takeoff"); t.add_argument("dxf"); t.add_argument("mapping"); t.add_argument("-o", required=True); t.add_argument("--units-per-m", type=float)
+    for sub in (i, t):
+        sub.add_argument("--encoding", help="confirmed DXF text encoding (e.g. cp1256) when UTF-8/$DWGCODEPAGE detection is not sufficient")
     a = p.parse_args()
     {"inspect": cmd_inspect, "takeoff": cmd_takeoff}[a.cmd](a)
