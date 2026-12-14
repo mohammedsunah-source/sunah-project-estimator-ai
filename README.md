@@ -24,6 +24,10 @@ See [drawing format support and safety contract](docs/DRAWING_FORMAT_SUPPORT.md)
 
 `scripts/duct_area.py` calculates developed surface area from duct perimeter × centerline length for supported straight duct segments. `scripts/duct_mass.py` calculates theoretical sheet-metal mass only when approved material specifications and an approved SMACNA gauge lookup are supplied. The lookup templates are intentionally not populated with guessed standard values.
 
+Duct size tags in layer names must be millimetres with 3–4 digits (`D-800x500`, `D-500`, `DUCT-Ø450`); anything else, including inch sizes, is given explicitly in the mapping (`width_mm`, `height_mm`, `diameter_mm`). A layer whose geometry looks like a duct drawn by its two edges (parallel overlapping lines offset by a duct dimension) is held instead of measured, unless the mapping declares `duct_representation=centerline`.
+
+`dxf_takeoff.py` reads UTF-8 DXF and honours `$DWGCODEPAGE` (for example `ANSI_1256` for Arabic); other encodings are rejected unless confirmed with `--encoding`. Area takeoff is gross plan area: nested closed polylines are flagged, never subtracted, and a layer mapped to more than one item with the same measure is held.
+
 ## Contribution and validation
 
 See [repository layout](docs/REPOSITORY_LAYOUT.md) and [contribution workflow](CONTRIBUTING.md).
