@@ -9,8 +9,8 @@
 |---|---|---|---|
 | DXF ASCII | Supported | ezdxf | LINE, ARC, CIRCLE and straight 2D polylines are inventoried/measured; unsupported entities remain visible. |
 | DXF Binary | Supported | ezdxf binary reader | Same entity coverage and limitations as DXF ASCII. |
-| PDF vector | Supported, partial | PyMuPDF | Vector path segments reported in PDF points; metres only with explicit `--pdf-points-per-metre`. Curves are flagged, not approximated. |
-| PDF scanned/raster | Inventory only | PyMuPDF image inventory | No OCR or scale inference; never issue measured quantities from pixels. |
+| PDF | **Unsupported as a drawing input** | No drawing reader | Reject as a drawing source; do not extract geometry, infer scale, OCR, measure, or generate takeoff quantities from PDF content. |
+
 | IFC | Supported, authored quantities | IfcOpenShell | Reads IfcProduct identity, storey and authored IfcElementQuantity values. Does not silently derive missing quantities from geometry. |
 | DWG | Conversion required | Autodesk/ODA converter | Convert to DXF with a retained conversion log; no native DWG parser is claimed. |
 | RVT | Conversion required | Revit API / Autodesk Platform Services | Prefer IFC export for exchange; native Revit data needs an authorized Revit/APS workflow. |
@@ -22,7 +22,6 @@ Install only the adapters needed by the job:
 
 ```bash
 python -m pip install ezdxf
-python -m pip install PyMuPDF
 python -m pip install ifcopenshell
 ```
 
@@ -30,16 +29,13 @@ python -m pip install ifcopenshell
 
 ```bash
 python scripts/drawing_reader.py plan.dxf --output plan.inventory.json
-python scripts/drawing_reader.py plan.pdf --pdf-points-per-m 283.4645669 --output plan.pdf.json
 python scripts/drawing_reader.py model.ifc --output model.ifc.json
 python scripts/drawing_reader.py model.rvt
 ```
 
-PDF calibration must come from a known dimension or a documented sheet scale confirmed by the engineer. The CLI parameter is points per metre, not a guessed scale denominator.
-
 ## Canonical record and coverage
 
-Every item preserves source file, source format, page/model identity where available, entity ID, layer/type, native measurement units and a measurement status. The report includes inspected, extracted, unsupported and failed counts plus an extraction ratio. A partial or failed report must never be described as a complete takeoff.
+Every item preserves source file, source format, model identity where available, entity ID, layer/type, native measurement units and a measurement status. The report includes inspected, extracted, unsupported and failed counts plus an extraction ratio. A partial or failed report must never be described as a complete takeoff.
 
 ## Mandatory engineering safeguards
 
