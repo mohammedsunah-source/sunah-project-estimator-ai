@@ -16,6 +16,8 @@ Text encoding: UTF-8 is tried first; otherwise the $DWGCODEPAGE header (e.g. ANS
 for Arabic) is honoured. Undecodable text is rejected, never replaced, so layer names
 cannot be silently corrupted or merged. Override with --encoding when confirmed.
 A layer mapped to more than one item with the same measure is held (double count).
+An invalid mapping row is rejected on its own row (status "Rejected — invalid mapping row");
+the other rows are still measured and written, and the command exits with code 2.
 Limitations (reported, never hidden): arcs/splines/ellipses/hatches, bulged
 polyline segments and binary DXF/DWG are not measured; INSERT blocks are counted,
 not exploded; XREFs are not followed.
@@ -376,15 +378,24 @@ def cmd_takeoff(a):
         reader = csv.DictReader(fh)
         if not reader.fieldnames or not {"layer", "item_id", "measure", "unit"}.issubset(set(reader.fieldnames)):
             raise SystemExit("Mapping CSV requires columns: layer,item_id,measure,unit.")
-        mappings = []
+        mappings = []; invalid = {}; errors = []
         for line_no, m in enumerate(reader, start=2):
-            mappings.append((line_no, m, validate_mapping(m, line_no)))
+            try:
+                mappings.append((line_no, m, validate_mapping(m, line_no)))
+            except SystemExit as exc:
+                invalid[line_no] = str(exc); errors.append(str(exc))
+                mappings.append((line_no, m, None))
         # One layer quantity assigned to several items under the same measure would be
         # counted once per item. Hold every such row instead of silently double counting.
         uses = defaultdict(list)
         for line_no, m, _ in mappings:
+            if line_no in invalid: continue
             uses[(m["layer"].strip(), m["measure"].strip().lower())].append(m["item_id"].strip())
         for line_no, m, approved in mappings:
+            if line_no in invalid:
+                rows.append({**m, "qty": "", "status": "Rejected — invalid mapping row",
+                             "notes": invalid[line_no], "evidence": f"{a.mapping}:row {line_no}"})
+                continue
             L = m["layer"].strip(); s = layers.get(L)
             notes = []
             if s is None:
@@ -433,6 +444,10 @@ def cmd_takeoff(a):
     with open(a.o, "w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore"); w.writeheader(); w.writerows(rows)
     print(f"Wrote {len(rows)} rows to {a.o}")
+    if errors:
+        for e in errors: print(e, file=sys.stderr)
+        print(f"{len(errors)} mapping row(s) rejected; valid rows were still measured and written.", file=sys.stderr)
+        raise SystemExit(2)
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); sp = p.add_subparsers(dest="cmd", required=True)

@@ -11,6 +11,10 @@ Statuses: Matched - tolerance screen | Review Required | Unit mismatch |
           Potential missing BOQ item | Potential drawing omission | BOQ qty missing
 Original BOQ rows are never modified. Duplicate IDs are reported, not merged.
 Item IDs are matched after trimming surrounding whitespace only (case is significant).
+Several takeoff rows for one item (e.g. one layer per floor) are summed only when every row
+is accepted (no rejected/held status), numeric and non-negative, in the same canonical unit
+with the same measurement semantics, and comes from a different layer. Otherwise the item is
+reported as "Multiple takeoff rows" with the reason, and nothing is compared.
 """
 import argparse, csv, sys, math, re, os
 from collections import Counter
@@ -52,6 +56,38 @@ def num(x):
     except (ValueError, TypeError):
         return None
 
+REJECTED_MARKERS = ("rejected", "unverified", "partial", "not measured",
+                    "unsupported", "failed", "mapping-dependent", "hold")
+
+def merge_takeoff_rows(rows):
+    """Sum several takeoff rows for one item, or return (None, reason)."""
+    units = {canonical_unit(r.get("unit")) for r in rows}
+    if None in units or len(units) != 1:
+        return None, "Takeoff rows use different or unrecognised units: not summed"
+    sems = {str(r.get("measurement_semantics", "") or "").strip().lower() for r in rows}
+    measures = {str(r.get("measure", "") or "").strip().lower() for r in rows}
+    if len(sems) != 1 or len(measures) != 1:
+        return None, "Takeoff rows have different measures/semantics: not summed"
+    for r in rows:
+        st = str(r.get("status", "") or "").lower()
+        if any(m in st for m in REJECTED_MARKERS):
+            return None, f"A takeoff row has status '{r.get('status')}': resolve it before summing"
+    layers = [str(r.get("layer", "") or "").strip() for r in rows]
+    if any(layers) and len(set(layers)) != len(layers):
+        return None, "The same layer appears in more than one takeoff row: possible double count, not summed"
+    total = 0.0
+    for r in rows:
+        q = num(r.get("qty"))
+        if q is None or q < 0:
+            return None, "A takeoff row quantity is missing, non-numeric or negative: not summed"
+        total += q
+    first = rows[0]
+    merged = {"unit": first.get("unit"), "qty": repr(round(total, 6)), "status": "",
+              "measure": first.get("measure", ""), "measurement_semantics": first.get("measurement_semantics", ""),
+              "evidence": " + ".join(str(r.get("evidence", "") or r.get("layer", "")) for r in rows)}
+    note = f"Drawing qty is the sum of {len(rows)} takeoff rows ({', '.join(l for l in layers if l) or 'layers not stated'}); confirm no overlap. "
+    return merged, note
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("boq"); ap.add_argument("takeoff"); ap.add_argument("-o", required=True)
@@ -83,10 +119,17 @@ def main():
             row.update(status="Duplicate BOQ item ID", action="Resolve duplicate ID before reconciling")
         elif not t:
             row.update(status="Potential drawing omission", action="No takeoff for this BOQ item: confirm scope/mapping")
-        elif len(t) > 1:
-            row.update(status="Multiple takeoff rows", action="Merge or clarify takeoff rows")
         else:
-            t = t[0]
+            merge_note = ""
+            if len(t) > 1:
+                merged, reason = merge_takeoff_rows(t)
+                if merged is None:
+                    row.update(status="Multiple takeoff rows", action=reason)
+                    out.append(row)
+                    continue
+                t, merge_note = merged, reason
+            else:
+                t = t[0]
             row["evidence"] = t.get("evidence", "")
             source_status = str(t.get("status", "") or "").strip()
             semantics = str(t.get("measurement_semantics", "") or "").strip().lower()
@@ -94,8 +137,7 @@ def main():
 
             # A numeric cell is not sufficient evidence: honor explicit rejection
             # and mapping-review states emitted by the takeoff stage.
-            rejected_markers = ("rejected", "unverified", "partial", "not measured",
-                                "unsupported", "failed", "mapping-dependent", "hold")
+            rejected_markers = REJECTED_MARKERS
             if source_status and any(marker in source_status.lower() for marker in rejected_markers):
                 row.update(status="Drawing measurement not accepted",
                            action=f"Takeoff status is '{source_status}'; resolve its review/rejection before comparison")
@@ -129,6 +171,8 @@ def main():
                         row.update(status="Matched - tolerance screen", action="Confirm spec/unit/system boundary")
                     else:
                         row.update(status="Review Required", action=f"Outside ±{a.tolerance:g}% screen: engineer review")
+            if merge_note:
+                row["action"] = merge_note + row["action"]
         out.append(row)
     for i, t in tkd.items():
         if i not in boq_ids:
