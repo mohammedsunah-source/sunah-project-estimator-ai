@@ -130,6 +130,7 @@ with tempfile.TemporaryDirectory() as d:
     check("negative pressure class exact match supported",result["net_sheet_mass_kg"]!="")
     # Output text must be safe for spreadsheet consumers.
     check("CSV formula payload is neutralized",duct_mass.safe_csv_value("=HYPERLINK(1,2)").startswith("'="))
+    check("whitespace-prefixed CSV formula payload is neutralized",duct_mass.safe_csv_value("  =1+1").startswith("'  ="))
     # 120-floor tower stress: ten duct size classes, 1,200 straight runs each.
     sizes=[(500+i*50,300+i*20) for i in range(10)]
     area_rows=[];spec_rows=[];table_rows=[];expected=0.0
