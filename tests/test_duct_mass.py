@@ -3,7 +3,7 @@
 import csv, json, os, sys, tempfile
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0,os.path.join(ROOT,"scripts"))
-import duct_mass
+import duct_mass, duct_area
 
 passed=[]
 def check(name, condition):
@@ -145,4 +145,26 @@ with tempfile.TemporaryDirectory() as d:
     tower=duct_mass.calculate(area,spec,table)
     check("120-floor / 1,200-run stress calculates all ten size classes",len(tower)==10 and all(x["net_sheet_mass_kg"]!="" for x in tower))
     check("120-floor aggregate mass matches independent hand sum",abs(sum(float(x["net_sheet_mass_kg"]) for x in tower)-expected)<0.02)
+    # End-to-end: real synthetic DXF centerline -> developed area -> approved SMACNA mass.
+    def pairs(*items):
+        return "".join(f"{code}\\n{value}\\n" for code,value in items)
+    dx=os.path.join(d,"integration.dxf")
+    entities=pairs((0,"LINE"),(8,"D-800x500"),(10,0),(20,0),(30,0),(11,10000),(21,0),(31,0))
+    with open(dx,"w",encoding="utf-8") as f:
+        f.write(pairs((0,"SECTION"),(2,"HEADER"),(9,"$INSUNITS"),(70,4),(0,"ENDSEC"),
+                      (0,"SECTION"),(2,"ENTITIES"))+entities+pairs((0,"ENDSEC"),(0,"EOF")))
+    mapping=os.path.join(d,"duct-map.csv")
+    write(mapping,["layer","item_id","measure","unit","measurement_semantics"],
+          [{"layer":"D-800x500","item_id":"E2E-01","measure":"area","unit":"m2",
+            "measurement_semantics":"developed_surface_area_calculated"}])
+    measured=duct_area.calculate(dx,mapping)[0]
+    area_fields=list(measured.keys())
+    write(area,area_fields,[{**measured,"item_id":"E2E-01"}])
+    write(spec,sf,[base_spec(item_id="E2E-01")])
+    write(table,tf,[base_table()])
+    integrated=duct_mass.calculate(area,spec,table)[0]
+    check("end-to-end DXF 10 m × 800x500 -> 26 m² -> 163.28 kg",
+          abs(float(integrated["net_sheet_mass_kg"])-163.28)<1e-9)
+    check("end-to-end preserves length/perimeter and shape provenance",
+          measured["centerline_length_m"]==10.0 and measured["perimeter_m"]==2.6 and measured["duct_shape"]=="rectangular")
 print(f"RESULT: {len(passed)}/{len(passed)} duct-mass adversarial checks passed")
