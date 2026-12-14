@@ -3,12 +3,11 @@
 
 Supported readers:
   DXF (ASCII and Binary) via ezdxf
-  PDF vector geometry via PyMuPDF (PDF point units; calibration is explicit)
   IFC model objects and authored quantity sets via IfcOpenShell
 
-DWG, RVT and DGN are detected but intentionally require a vendor-supported
-conversion/export step. Raster PDFs are inventoried, never OCR-measured.
-This tool inventories source geometry; it does not create approved BOQ quantities.
+PDF is not an accepted drawing input and is rejected. DWG, RVT and DGN
+require a vendor-supported conversion/export step. This tool inventories
+source geometry; it does not create approved BOQ quantities.
 """
 from __future__ import annotations
 
@@ -23,13 +22,15 @@ from typing import Any
 SCHEMA_VERSION = "1.0"
 DXF_TO_M = {1: 0.0254, 2: 0.3048, 3: 1609.344, 4: 0.001, 5: 0.01, 6: 1.0, 7: 1000.0}
 FORMAT_BY_SUFFIX = {
-    ".dxf": "dxf", ".pdf": "pdf", ".ifc": "ifc",
+    ".dxf": "dxf", ".ifc": "ifc",
     ".dwg": "dwg", ".rvt": "rvt", ".dgn": "dgn",
 }
 
 
 def detect_format(path: Path) -> str:
     suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        raise ValueError("PDF is not an accepted drawing input format; provide DXF or IFC, or convert the source drawing through a supported vendor workflow.")
     if suffix in FORMAT_BY_SUFFIX:
         return FORMAT_BY_SUFFIX[suffix]
     try:
@@ -40,7 +41,7 @@ def detect_format(path: Path) -> str:
     if head.startswith(b"AutoCAD Binary DXF"):
         return "dxf"
     if head.startswith(b"%PDF-"):
-        return "pdf"
+        raise ValueError("PDF content is not accepted as a drawing input; provide DXF or IFC, or convert the source drawing through a supported vendor workflow.")
     if head.startswith(b"ISO-10303-21"):
         return "ifc"
     raise ValueError(f"Unsupported or unrecognized drawing format: {suffix or 'no extension'}")
@@ -169,82 +170,6 @@ def read_dxf(path: Path) -> dict[str, Any]:
     return _finish(result)
 
 
-def read_pdf(path: Path, points_per_metre: float | None = None) -> dict[str, Any]:
-    try:
-        import fitz
-    except ImportError as exc:
-        raise RuntimeError("PDF reader dependency missing; install 'PyMuPDF'.") from exc
-    if points_per_metre is not None and (not math.isfinite(points_per_metre) or points_per_metre <= 0):
-        raise ValueError("--pdf-points-per-metre must be a finite positive value.")
-    try:
-        document = fitz.open(str(path))
-    except Exception as exc:
-        raise ValueError(f"PDF parse failed: {type(exc).__name__}: {exc}") from exc
-
-    result = _base(path, "pdf")
-    result["units"] = {
-        "native_unit": "PDF point (1/72 inch)",
-        "points_per_metre": points_per_metre,
-        "calibration": "user_supplied" if points_per_metre else "not_calibrated",
-    }
-    result["pages"] = []
-    for page_index, page in enumerate(document, start=1):
-        drawings = page.get_drawings()
-        images = page.get_images(full=True)
-        result["pages"].append({
-            "page": page_index, "vector_paths": len(drawings), "embedded_images": len(images),
-            "width_pt": float(page.rect.width), "height_pt": float(page.rect.height),
-        })
-        for path_index, drawing in enumerate(drawings, start=1):
-            result["coverage"]["inspected"] += 1
-            segments = []
-            unsupported_curve = False
-            for command in drawing.get("items", []):
-                cmd = command[0]
-                if cmd == "l":
-                    a, b = command[1], command[2]
-                    segments.append((float(a.x), float(a.y), float(b.x), float(b.y)))
-                elif cmd in {"c", "qu"}:
-                    unsupported_curve = True
-                elif cmd == "re":
-                    rect = command[1]
-                    x0, y0, x1, y1 = float(rect.x0), float(rect.y0), float(rect.x1), float(rect.y1)
-                    segments.extend([
-                        (x0,y0,x1,y0), (x1,y0,x1,y1),
-                        (x1,y1,x0,y1), (x0,y1,x0,y0)
-                    ])
-                else:
-                    unsupported_curve = True
-            length_pt = sum(math.hypot(x2-x1, y2-y1) for x1,y1,x2,y2 in segments)
-            item = {
-                "source_file": path.name, "source_format": "pdf", "page": page_index,
-                "entity_id": f"page-{page_index}-path-{path_index}",
-                "entity_type": "vector_path", "segment_count": len(segments),
-                "length_pt": length_pt,
-                "measurement_status": "vector_geometry_review_required",
-            }
-            if points_per_metre:
-                item["length_m"] = length_pt / points_per_metre
-            if unsupported_curve:
-                item["measurement_status"] = "partial_curve_commands_not_measured"
-                result["coverage"]["unsupported"] += 1
-            elif segments:
-                result["coverage"]["extracted"] += 1
-            else:
-                item["measurement_status"] = "empty_or_non_linear_path"
-                result["coverage"]["unsupported"] += 1
-            result["items"].append(item)
-    if not points_per_metre:
-        result["warnings"].append("PDF vector geometry is reported in points only; no scale was inferred.")
-    if any(p["embedded_images"] for p in result["pages"]):
-        result["warnings"].append("Embedded/raster content detected. OCR and image-based measurement are not implemented.")
-    if not result["coverage"]["inspected"]:
-        result["warnings"].append("No vector paths found; this may be a scanned PDF or a text/image-only document.")
-    result["warnings"].append("PDF path extraction is not a substitute for CAD topology, layer semantics, or engineer-approved scale calibration.")
-    document.close()
-    return _finish(result)
-
-
 def read_ifc(path: Path) -> dict[str, Any]:
     try:
         import ifcopenshell
@@ -313,12 +238,12 @@ def read_ifc(path: Path) -> dict[str, Any]:
     return _finish(result)
 
 
-def inspect(path: Path, fmt: str | None = None, pdf_points_per_metre: float | None = None) -> dict[str, Any]:
+def inspect(path: Path, fmt: str | None = None) -> dict[str, Any]:
     selected = fmt or detect_format(path)
+    if selected == "pdf":
+        raise ValueError("PDF is not an accepted drawing input format.")
     if selected == "dxf":
         return read_dxf(path)
-    if selected == "pdf":
-        return read_pdf(path, pdf_points_per_metre)
     if selected == "ifc":
         return read_ifc(path)
     if selected in {"dwg", "rvt", "dgn"}:
@@ -338,12 +263,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="SUNAH multi-format drawing inventory and geometry intake.")
     parser.add_argument("drawing", type=Path)
     parser.add_argument("--format", choices=sorted(FORMAT_BY_SUFFIX.values()))
-    parser.add_argument("--pdf-points-per-metre", type=float,
-                        help="Explicit PDF calibration; never inferred from page size.")
     parser.add_argument("--output", "-o", type=Path, help="Write JSON report to this path.")
     args = parser.parse_args()
     try:
-        report = inspect(args.drawing, args.format, args.pdf_points_per_metre)
+        report = inspect(args.drawing, args.format)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
