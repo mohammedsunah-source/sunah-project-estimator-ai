@@ -26,5 +26,11 @@ Extract drawing information without silently losing entities, geometry, metadata
 ## Output and audit trail
 Each extracted item should include source file, entity handle, layer, entity/block type, geometry or measured properties, unit basis, extraction status, confidence/validation flags, and any transformation applied.
 
+## Reader implementation boundary
+- `scripts/dxf_takeoff.py` is the legacy ASCII-DXF layer-mapped takeoff tool; its current limitations remain in force.
+- `scripts/drawing_reader.py` is the separate multi-format intake adapter. It reads ASCII/Binary DXF through ezdxf, but only measures the explicitly supported entity classes. Curved polylines, INSERT expansion, nested blocks and XREF traversal remain unmeasured.
+- Do not treat its inventory output as an approved BOQ or silently combine it with the legacy takeoff.
+- See `docs/DRAWING_FORMAT_SUPPORT.md` for PDF, IFC, DWG, RVT and DGN boundaries.
+
 ## Failure policy
 Partial extraction must be labeled partial. Never report a complete takeoff if entities were unsupported, skipped, or failed without disclosure. Add a regression fixture for each fixed parser defect.
