@@ -8,6 +8,13 @@ Supported readers:
 PDF is not an accepted drawing input and is rejected. DWG, RVT and DGN
 require a vendor-supported conversion/export step. This tool inventories
 source geometry; it does not create approved BOQ quantities.
+
+Coverage: annotation (TEXT, MTEXT, DIMENSION, ...) is counted separately and excluded
+from the extraction ratio, which is extracted / (inspected - annotation). Fixed reader
+limitations are listed under "limitations"; "warnings" holds only findings about this
+file (missing units, INSERT blocks present, ...), so "complete" is reachable.
+CIRCLE entities are counted (count = 1, radius reported), consistent with dxf_takeoff.py;
+their circumference is not reported as a length quantity.
 """
 from __future__ import annotations
 
@@ -53,15 +60,17 @@ def _base(path: Path, fmt: str) -> dict[str, Any]:
         "source_file": path.name,
         "source_format": fmt,
         "status": "partial",
-        "coverage": {"inspected": 0, "extracted": 0, "unsupported": 0, "failed": 0},
+        "coverage": {"inspected": 0, "extracted": 0, "annotation": 0, "unsupported": 0, "failed": 0},
         "items": [],
         "warnings": [],
+        "limitations": [],
     }
 
 
 def _finish(result: dict[str, Any]) -> dict[str, Any]:
     c = result["coverage"]
-    c["extraction_ratio"] = round(c["extracted"] / c["inspected"], 4) if c["inspected"] else 0.0
+    measurable = c["inspected"] - c["annotation"]
+    c["extraction_ratio"] = round(c["extracted"] / measurable, 4) if measurable else 0.0
     if c["failed"]:
         result["status"] = "failed"
     elif c["unsupported"] or result["warnings"]:
@@ -109,7 +118,15 @@ def read_dxf(path: Path) -> dict[str, Any]:
                 sweep = (float(entity.dxf.end_angle) - float(entity.dxf.start_angle)) % 360.0
                 length = float(entity.dxf.radius) * math.radians(sweep)
             elif kind == "CIRCLE":
-                length = 2.0 * math.pi * float(entity.dxf.radius)
+                radius = float(entity.dxf.radius)
+                if not math.isfinite(radius) or radius <= 0:
+                    raise ValueError("invalid circle radius")
+                item["count"] = 1
+                item["radius_drawing_units"] = radius
+                item["measurement_status"] = "symbol_counted_review_required"
+                result["coverage"]["extracted"] += 1
+                result["items"].append(item)
+                continue
             elif kind in {"LWPOLYLINE", "POLYLINE"}:
                 if kind == "LWPOLYLINE":
                     if entity.has_arc:  # curved segments need a dedicated geometry audit
@@ -138,7 +155,7 @@ def read_dxf(path: Path) -> dict[str, Any]:
                         item["area_drawing_units2"] = abs(area2) / 2.0
             elif kind in {"TEXT", "MTEXT", "DIMENSION", "LEADER", "MLEADER", "ATTRIB", "ATTDEF"}:
                 item["measurement_status"] = "annotation_not_measured"
-                result["coverage"]["extracted"] += 1
+                result["coverage"]["annotation"] += 1
                 result["items"].append(item)
                 continue
             else:
@@ -161,10 +178,14 @@ def read_dxf(path: Path) -> dict[str, Any]:
             item["error"] = f"{type(exc).__name__}: {exc}"
             result["coverage"]["failed"] += 1
             result["items"].append(item)
-    result["warnings"].append(
-        "INSERT blocks are inventoried but not exploded; nested blocks and XREFs are not quantified."
+    if types.get("INSERT"):
+        result["warnings"].append(
+            f"{types['INSERT']} INSERT block reference(s) are inventoried but not exploded; nested blocks and XREFs are not quantified."
+        )
+    result["limitations"].append(
+        "INSERT blocks are never exploded; nested blocks and XREFs are not quantified."
     )
-    result["warnings"].append(
+    result["limitations"].append(
         "Paper-space/layout entities are excluded. Duplicate/overlap detection and MEP layer mapping remain separate review steps."
     )
     return _finish(result)
@@ -232,7 +253,7 @@ def read_ifc(path: Path) -> dict[str, Any]:
             result["coverage"]["extracted"] += 1
         else:
             result["coverage"]["unsupported"] += 1
-    result["warnings"].append(
+    result["limitations"].append(
         "IFC quantities are copied from authored quantity sets; geometry-derived quantities are not calculated. Validate unit assignments and model completeness."
     )
     return _finish(result)

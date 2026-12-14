@@ -14,6 +14,10 @@ Ducts drawn as two parallel edge lines (double-line) instead of a centerline wou
 double the length. When parallel overlapping segments are found at an offset equal
 to a duct dimension (±5 %), the row is HELD unless the mapping declares
 duct_representation=centerline (an engineer's explicit declaration, reported as such).
+
+Closed polylines are outlines (a duct plan outline, a flattened sheet panel, a room), never
+centerlines: their perimeter is not a run length. They are excluded from the length and
+disclosed; a layer that holds only closed outlines is left unmeasured.
 """
 import argparse
 import bisect
@@ -145,7 +149,7 @@ def calculate(path, mapping_path, units_per_m=None):
                 continue
             shape, vals, size_source = dim
             layer = row["layer"].strip()
-            total, seen, unsupported, fitting_count = 0.0, set(), [], 0
+            total, seen, unsupported, fitting_count, closed_outlines = 0.0, set(), [], 0, 0
             segments = []
             for ent in entities:
                 if ent["layer"] != layer or any(c == 67 and str(v).strip() == "1" for c,v in ent["data"]):
@@ -158,6 +162,9 @@ def calculate(path, mapping_path, units_per_m=None):
                     fitting_count += int(m.get("count",1)); continue
                 if "length" not in m:
                     continue
+                if "area" in m:
+                    # Closed outline: its perimeter is not a centerline length.
+                    closed_outlines += 1; continue
                 key = (layer, m.get("key"))
                 if key in seen: continue
                 seen.add(key)
@@ -169,8 +176,11 @@ def calculate(path, mapping_path, units_per_m=None):
             notes = [f"size read from {size_source}", "calculated from centerline length × duct perimeter", "engineer review required"]
             if unsupported: notes.append("unsupported geometry not measured: " + ",".join(sorted(set(unsupported))))
             if fitting_count: notes.append(f"{fitting_count} INSERT fitting/block instances excluded; measure separately")
+            if closed_outlines:
+                notes.append(f"{closed_outlines} closed polyline outline(s) excluded: a closed outline's perimeter is not a duct centerline length")
             status = "Calculated from tag — engineer review required"
             if unsupported: status = "Partial — review; unsupported geometry excluded"
+            if closed_outlines: status = "Partial — review; closed outline geometry excluded"
             representation = (row.get("duct_representation") or "").strip().lower()
             offsets = sorted({v / 1000.0 for v in vals})
             pairs = double_line_pairs(segments, offsets)
@@ -185,7 +195,8 @@ def calculate(path, mapping_path, units_per_m=None):
                              "in mapping (duct_representation=centerline) — engineer declaration, not verified by the tool")
             if length_m <= 0:
                 qty = ""
-                status = "Unmeasured — no supported centerline geometry"
+                status = ("Unmeasured — layer holds closed outlines only, no centerline geometry" if closed_outlines
+                          else "Unmeasured — no supported centerline geometry")
             common = {"duct_shape": "rectangular" if shape=="rect" else "round", "max_dimension_mm": max(vals),
                       "width_mm": vals[0] if shape=="rect" else "", "height_mm": vals[1] if shape=="rect" else "", "diameter_mm": vals[0] if shape=="round" else "",
                       "centerline_length_m": round(length_m,6), "perimeter_m": round(p,6), "qty": round(qty,6) if qty != "" else "",

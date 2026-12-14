@@ -7,6 +7,8 @@ This is a deliberately synthetic DXF/BOQ fixture, not an issued construction dra
 
 **Important measurement boundary:** the 1,120 m² of DXF polygon area is not accepted as duct developed sheet area. A closed polygon's plan area cannot substantiate duct sheet-metal area. The reconciliation gate must reject these rows until developed area is supported by duct perimeter × centerline length, with fittings and transitions separately addressed.
 
+`duct_area.py` does not measure these duct layers either: they hold closed outlines only, and a closed outline's perimeter is not a duct centerline length (earlier versions used the perimeter, roughly doubling the area). The duct rows stay unmeasured until centerline geometry is supplied. `tests/test_examples_reproducible.py` re-runs this fixture in CI.
+
 The committed `takeoff.csv` and `reconciliation.csv` are retained as historical outputs. They are not current approved quantities; the historical pipe mappings are marked mapping-dependent and the historical duct reconciliation is superseded by the evidence-gate regression.
 
 ## Re-run the benchmark
