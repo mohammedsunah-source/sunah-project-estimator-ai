@@ -9,6 +9,7 @@ passed=[]
 def check(name, condition):
     print(("PASS " if condition else "FAIL ")+name)
     if not condition: raise AssertionError(name)
+    passed.append(name)
 def write(path, fields, rows):
     with open(path,"w",newline="",encoding="utf-8") as f:
         w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(rows)
@@ -131,6 +132,8 @@ with tempfile.TemporaryDirectory() as d:
     # Output text must be safe for spreadsheet consumers.
     check("CSV formula payload is neutralized",duct_mass.safe_csv_value("=HYPERLINK(1,2)").startswith("'="))
     check("whitespace-prefixed CSV formula payload is neutralized",duct_mass.safe_csv_value("  =1+1").startswith("'  ="))
+    check("ordinary CSV text is preserved",duct_mass.safe_csv_value("SMACNA duct") == "SMACNA duct")
+    check("numeric CSV values are preserved",duct_mass.safe_csv_value(163.28) == 163.28)
     # 120-floor tower stress: ten duct size classes, 1,200 straight runs each.
     sizes=[(500+i*50,300+i*20) for i in range(10)]
     area_rows=[];spec_rows=[];table_rows=[];expected=0.0
