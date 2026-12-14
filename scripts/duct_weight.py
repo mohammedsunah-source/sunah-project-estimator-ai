@@ -117,8 +117,11 @@ def estimate_rows(area_rows, std, rules):
     for line_no, row in enumerate(area_rows, 2):
         base = {k: row.get(k, "") for k in ("item_id", "layer", "duct_shape", "max_dimension_mm", "pressure_class", "material", "material_grade")}
         source_status = (row.get("status") or "").strip()
-        if source_status.startswith(("Partial", "Unmeasured", "Rejected", "HOLD")):
-            output.append({**base, "status": "HOLD — incomplete or rejected area takeoff", "area_m2": row.get("qty", ""), "thickness_mm": "", "density_kg_m3": "", "sheet_mass_kg": "", "table_ref": "", "evidence": source_status})
+        if not source_status.startswith("Calculated from tag"):
+            output.append({**base, "status": "HOLD — area takeoff status is not an accepted complete result", "area_m2": row.get("qty", ""), "thickness_mm": "", "density_kg_m3": "", "sheet_mass_kg": "", "table_ref": "", "evidence": source_status or "Missing source status"})
+            continue
+        if (row.get("basis") or "").strip() != "centerline_length × perimeter":
+            output.append({**base, "status": "HOLD — unrecognized area calculation basis", "area_m2": row.get("qty", ""), "thickness_mm": "", "density_kg_m3": "", "sheet_mass_kg": "", "table_ref": "", "evidence": row.get("basis", "")})
             continue
         try:
             area = finite_number(row.get("qty"), f"row {line_no} area_m2", positive=True)
@@ -154,7 +157,7 @@ def run(area_path, schedule_path, output_path):
     std, rules = load_schedule(schedule_path)
     with open(area_path, encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
-        required = {"item_id", "layer", "qty", "centerline_length_m", "perimeter_m", "duct_shape", "max_dimension_mm", "pressure_class", "material", "material_grade", "status"}
+        required = {"item_id", "layer", "qty", "centerline_length_m", "perimeter_m", "duct_shape", "max_dimension_mm", "pressure_class", "material", "material_grade", "status", "basis"}
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
             raise ValueError("Area CSV missing required columns: " + ", ".join(sorted(required - set(reader.fieldnames or []))))
         rows = estimate_rows(reader, std, rules)
