@@ -2,7 +2,7 @@
 
 This folder contains the artefacts produced during the independent validation of SUNAH Project Estimator AI v1.7.2 on the **Grok** model (December 2026).
 
-> **Historical outputs.** `takeoff.csv`, `reconciliation.csv` and `estimate_workbook.xlsx` were produced by v1.7.2 and later annotated; they are **not** what the current scripts produce. Re-running gives the same pipe/FCU/drainage quantities (102 m, 78 m, 12 nr, 48 m), but row statuses, the rejected duct row and the workbook layout (current schema: 38 quotation columns, an *Assumptions & Evidence* sheet) differ. Evidence paths in the stored CSVs (`inputs/sample.dxf`) refer to the original working folder; the DXF is `sample.dxf` in this folder. `tests/test_examples_reproducible.py` re-runs this folder in CI.
+> **Historical outputs.** `takeoff.csv`, `reconciliation.csv` and `estimate_workbook.xlsx` were produced by v1.7.2 and later annotated; they are **not** what the current scripts produce. Re-running gives the same pipe/FCU/drainage quantities (102 m, 78 m, 12 nr, 48 m), but row statuses, the rejected duct row and the workbook layout (current schema: 40 quotation columns, an *Assumptions & Evidence* sheet) differ. Evidence paths in the stored CSVs (`inputs/sample.dxf`) refer to the original working folder; the DXF is `sample.dxf` in this folder. `tests/test_examples_reproducible.py` re-runs this folder in CI.
 
 ## What was tested
 

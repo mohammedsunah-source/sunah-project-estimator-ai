@@ -99,7 +99,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add SKILL.md scripts tests references templates examples assets docs LICENSE CLAUDE.md boq.md dxf.md engineering.md reporting.md security.md testing.md chatgpt.md
+          # Never push imported code straight to main: publish it on its own branch
+          # so it goes through a pull request and the regression suites first.
           git diff --cached --quiet || {
+            BRANCH="import/v$(sed -n 's/^version:[[:space:]]*//p' SKILL.md | head -n 1)-${GITHUB_RUN_ID}"
+            git switch -c "${BRANCH}"
             git commit -m "Import newer SUNAH Project Estimator AI source package"
-            git push origin main
+            git push origin "${BRANCH}"
+            echo "Imported source pushed to ${BRANCH}; open a pull request to review and merge it."
           }

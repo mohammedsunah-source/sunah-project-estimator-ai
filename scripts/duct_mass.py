@@ -103,7 +103,7 @@ def load_table(path):
 
 def duct_shape_and_dimension(row):
     status = (row.get("status") or "").strip()
-    if not status.startswith("Calculated from tag"):
+    if not (status.startswith("Calculated from tag") or status.startswith("Calculated from text label")):
         return None, None
     number(row.get("qty"), "developed area", positive=True)
     dia = (row.get("diameter_mm") or "").strip()

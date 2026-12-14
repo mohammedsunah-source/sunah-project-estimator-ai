@@ -1,0 +1,7 @@
+# Runtime dependencies for the SUNAH Project Estimator AI scripts.
+# Standard-library-only scripts (boq_validate, dxf_takeoff, reconcile, duct_mass) need none of these.
+openpyxl>=3.1        # build_workbook.py (Excel quotation comparison)
+ezdxf>=1.1           # drawing_reader.py, duct_area.py (DXF geometry)
+ifcopenshell>=0.7    # drawing_reader.py (IFC input; optional if you only use DXF)
+pyyaml>=6.0          # repository metadata checks used by CI
+# Optional, not pip-installable: LibreOffice (soffice) to recalculate workbook formulas in tests.
