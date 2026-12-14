@@ -5,7 +5,7 @@ The active editable source-of-truth is the unpacked root-level source tree for t
 - `SKILL.md` — current skill instructions and release metadata.
 - `scripts/` — deterministic Python processing and validation scripts, including legacy DXF takeoff, multi-format drawing intake, BOQ reconciliation, developed duct-area calculation, and evidence-gated duct sheet-mass calculation.
 - `references/` — skill modules, one file per task: `estimating-methodology.md` (general rules and module index), `boq-reconciliation.md`, `drawing-takeoff.md`, `ductwork.md`, `chilled-water.md`, `cooling-load.md`, `plumbing-drainage.md`, `fire-protection.md`, `electrical.md`, `testing-commissioning.md`, `pricing-quotations.md`, `equipment-technical-review.md`, `cost-buildup.md`, `material-submittals.md`, `procurement-workflow.md`, `email-monitoring-workflow.md`, `estimate-report.md`, `bundled-scripts.md`.
-- `.claude/agents/` — Claude Code subagents (`boq-validator`, `drawing-takeoff`, `quote-analyst`, `submittal-builder`, `estimate-reviewer`); optional, used only in Claude Code.
+- `.claude/agents/` — Claude Code subagents (`boq-validator`, `drawing-takeoff`, `quote-analyst`, `submittal-builder`, `estimate-reviewer`, `research-agent`, `engineering-reviewer`, `code-reviewer`); optional, used only in Claude Code.
 - `templates/` — editable CSV/Markdown templates.
 - `tests/` — deterministic, adversarial, regression, stress, and adapter integration tests.
 - `examples/` — sanitized fixtures and expected outputs.

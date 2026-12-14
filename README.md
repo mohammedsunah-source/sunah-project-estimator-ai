@@ -87,7 +87,7 @@ The skill instructions are split into one file per task. `SKILL.md` keeps the co
 
 ### Subagents for Claude Code (`.claude/agents/`)
 
-When the repository is opened in Claude Code, five subagents can take separate parts of an estimate. They follow the same rules as the skill, read the matching modules above, and never send emails or approve anything; supplier emails stay in the main conversation, where the engineer approves each one. On claude.ai the skill works without them.
+When the repository is opened in Claude Code, eight subagents can take separate parts of the work: five estimating agents, a research agent and two reviewers. They follow the same rules as the skill, read the matching modules above, and never send emails or approve anything; supplier emails stay in the main conversation, where the engineer approves each one. On claude.ai the skill works without them.
 
 | Subagent | Task | Tools |
 |---|---|---|
@@ -95,7 +95,10 @@ When the repository is opened in Claude Code, five subagents can take separate p
 | [`drawing-takeoff`](.claude/agents/drawing-takeoff.md) | DXF/IFC takeoff, including duct area, thickness and mass | Read, Grep, Glob, Bash, Write |
 | [`quote-analyst`](.claude/agents/quote-analyst.md) | Normalize and compare quotations (TBE/CBE), tax and freight | Read, Grep, Glob, Bash, Write, WebSearch, WebFetch |
 | [`submittal-builder`](.claude/agents/submittal-builder.md) | Material submittal and prequalification packages | Read, Grep, Glob, Bash, Write |
-| [`estimate-reviewer`](.claude/agents/estimate-reviewer.md) | Independent read-only review of the estimate | Read, Grep, Glob |
+| [`estimate-reviewer`](.claude/agents/estimate-reviewer.md) | Independent commercial review: sources, assumptions, double counting, cost completeness | Read, Grep, Glob |
+| [`research-agent`](.claude/agents/research-agent.md) | Find and verify facts from primary sources (units, datasheets, standards editions, tax, freight, public prices) | Read, Grep, Glob, WebSearch, WebFetch |
+| [`engineering-reviewer`](.claude/agents/engineering-reviewer.md) | Independent engineering check: units, methods, duct chain, hydraulics, recalculation of samples | Read, Grep, Glob, Bash |
+| [`code-reviewer`](.claude/agents/code-reviewer.md) | Review repository changes against CLAUDE.md, testing and security rules; run the suites | Read, Grep, Glob, Bash |
 
 The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.13.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
 
