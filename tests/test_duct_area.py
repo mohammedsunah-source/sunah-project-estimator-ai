@@ -76,4 +76,5 @@ with tempfile.TemporaryDirectory() as d:
     tower=duct_area.calculate(dx,mp)
     check("120-floor / 1,200-run stress: ten sizes calculated",len(tower)==10 and all(abs(float(x["centerline_length_m"])-1200)<1e-9 for x in tower))
     check("120-floor stress: total developed area independently sums",abs(sum(float(x["qty"]) for x in tower)-sum(2*(w+h)/1000*1200 for w,h in sizes))<1e-4)
-print("RESULT: 11/11 duct-area adversarial checks passed")
+check("formula injection in duct-area CSV neutralized", duct_area.safe_csv_value("  =1+1").startswith("'  ="))
+print("RESULT: 12/12 duct-area adversarial checks passed")
