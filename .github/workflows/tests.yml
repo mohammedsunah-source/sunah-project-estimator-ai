@@ -13,30 +13,27 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Check source tree availability
-        id: source
+      - name: Require complete source tree
         shell: bash
         run: |
-          if [[ -f SKILL.md && -f scripts/dxf_takeoff.py && -f tests/run_tests.py ]]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Full source tree is not present; regression execution is skipped."
-          fi
+          set -euo pipefail
+          test -f SKILL.md
+          test -f scripts/dxf_takeoff.py
+          test -f scripts/drawing_reader.py
+          test -f tests/run_tests.py
+          test -f references/estimating-methodology.md
       - name: Install system and Python test dependencies
-        if: steps.source.outputs.ready == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc
           python -m pip install --upgrade pip openpyxl ezdxf PyMuPDF ifcopenshell
       - name: Run regression suites
-        if: steps.source.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -49,9 +46,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_drawing_reader.py'
           python tests/stress_20000_offers.py 20000
       - name: Verify package metadata and compile
-        if: steps.source.outputs.ready == 'true'
         shell: bash
         run: |
+          set -euo pipefail
           grep -q '^version: 1.10.8$' SKILL.md
           python -m compileall -q scripts tests
 
