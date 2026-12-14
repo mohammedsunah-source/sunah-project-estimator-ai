@@ -95,7 +95,7 @@ def main():
             # A numeric cell is not sufficient evidence: honor explicit rejection
             # and mapping-review states emitted by the takeoff stage.
             rejected_markers = ("rejected", "unverified", "partial", "not measured",
-                                "unsupported", "failed", "mapping-dependent", "hold"
+                                "unsupported", "failed", "mapping-dependent", "hold")
             if source_status and any(marker in source_status.lower() for marker in rejected_markers):
                 row.update(status="Drawing measurement not accepted",
                            action=f"Takeoff status is '{source_status}'; resolve its review/rejection before comparison")
