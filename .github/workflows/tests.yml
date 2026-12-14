@@ -58,6 +58,7 @@ jobs:
           python tests/test_qa_v1102.py
           python tests/test_v1110_hardening.py
           python tests/test_duct_area.py
+          python tests/test_duct_weight_adversarial.py
           python tests/test_hallucination_hardening_v1107.py
           python -m unittest discover -s tests -p 'test_drawing_reader.py'
           python -m unittest discover -s tests -p 'test_reconciliation_evidence_gate.py'
