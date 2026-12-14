@@ -32,7 +32,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc
-          python -m pip install --upgrade pip openpyxl ezdxf PyMuPDF ifcopenshell
+          python -m pip install --upgrade pip openpyxl ezdxf PyMuPDF ifcopenshell pyyaml
+      - name: Validate skill YAML frontmatter
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+          text = Path("SKILL.md").read_text(encoding="utf-8")
+          assert text.startswith("---\\n")
+          _, frontmatter, _ = text.split("---", 2)
+          metadata = yaml.safe_load(frontmatter)
+          assert metadata["name"] == "sunah-project-estimator-ai"
+          assert metadata["version"] == "1.10.8"
+          assert len(metadata["description"]) <= 300
+          print("SKILL.md frontmatter: valid YAML")
+          PY
       - name: Run regression suites
         shell: bash
         run: |
