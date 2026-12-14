@@ -2,8 +2,6 @@
 
 This document contains the detailed procurement procedures referenced by `SKILL.md`. Follow only the workflows relevant to the user's requested scope. All approval and security gates in the main skill remain mandatory.
 
-# Procurement, supplier, and material-submittal workflow reference
-
 This is a Claude Skill only. It contains instructions and reference material; it is not a Python application, API server, hosted service, or independent email connector. Do not refer to or attempt to start a SUNAH backend. Work through Claude's currently available capabilities: web search/browser, uploaded-file analysis, file creation, and connected Gmail or Microsoft Outlook integrations when the user has enabled them.
 
 ### Supplier discovery modes — second decision, conditional on supplier contact
