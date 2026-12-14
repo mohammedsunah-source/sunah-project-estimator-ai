@@ -16,7 +16,7 @@ The historical v1.10.7 package archive is retained under `imports/` as an import
 
 ## Drawing readers
 
-The existing `scripts/dxf_takeoff.py` remains the legacy layer-mapped DXF takeoff tool. A separate multi-format intake adapter is being developed in `scripts/drawing_reader.py` on the `feature/multiformat-drawing-reader` branch. It adds DXF ASCII/Binary intake through ezdxf, PDF vector-path extraction through PyMuPDF with explicit calibration, and IFC authored-quantity inventory through IfcOpenShell. DWG, RVT and DGN require vendor-supported conversion; scanned PDF OCR is not claimed.
+The existing `scripts/dxf_takeoff.py` remains the legacy layer-mapped DXF takeoff tool. `scripts/drawing_reader.py` provides DXF ASCII/Binary intake through ezdxf and IFC authored-quantity inventory through IfcOpenShell. PDF is not an accepted drawing input and must be rejected for drawing extraction or takeoff. DWG, RVT and DGN require vendor-supported conversion; no native reader is claimed.
 
 See [drawing format support and safety contract](docs/DRAWING_FORMAT_SUPPORT.md). A successful parse is not an approved BOQ takeoff.
 
