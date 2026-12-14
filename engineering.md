@@ -30,6 +30,14 @@ Authoritative engineering rules for SUNAH Project Estimator AI. These instructio
 - Aggregate room → zone → floor → building without losing traceability.
 - Do not silently treat unconditioned areas as conditioned or include them in totals.
 
+## Duct construction and sheet-metal mass
+- Use the contract/project-adopted SMACNA edition and the correct rectangular or round construction tables for the specified pressure class and construction type.
+- Thickness/gauge selection must match material and grade, pressure class (Pa), construction type, duct shape, and the applicable maximum-dimension interval. Never infer thickness from duct size alone or use a generic gauge conversion.
+- The controlled lookup in `templates/smacna_gauge_lookup.csv` must retain exact SMACNA edition, table/page, gauge, actual thickness, and reinforcement details. The material specification in `templates/duct_material_specs.csv` must retain the approved project specification and density source.
+- Only one exact approved lookup row may be used. Missing, unapproved, overlapping, or contradictory inputs must remain Pending; do not interpolate or guess.
+- Calculate theoretical net sheet mass as `m² × (thickness_mm / 1000) × density_kg_m³`. Keep reinforcement, flanges, ties, accessories, insulation, and wastage separate unless individually quantified.
+- `scripts/duct_mass.py` records source and approval declarations but cannot independently authenticate a supplied standard reference or approval. Engineer review remains mandatory.
+
 ## Hydraulics
 - State whether Darcy–Weisbach, Hazen–Williams, or another method is used and why it is applicable.
 - Record flow, pipe internal diameter, material/roughness, fluid properties, velocity, Reynolds number where relevant, fittings, minor losses, static head, equipment requirements, and critical path.
