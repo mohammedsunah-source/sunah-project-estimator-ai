@@ -20,6 +20,12 @@ when --boq is given (item_id/qty/unit columns), otherwise against the other offe
 same boq_ref. A line whose quantity differs is logged as an exception and is excluded from
 the "LOWEST" flag, because totals for different quantities are not comparable.
 
+"LOWEST (preliminary)" flag (v1.11.0): a separate, clearly labelled screening flag for early
+budgeting. It needs only the core gates - positive qty, non-negative rate, currency, known
+unit, quantity check passed, Comply, numeric tax 0-100 and numeric freight (any basis) - and
+ranks extended + tax + freight. It is never an award recommendation; the strict "LOWEST"
+flag below is unchanged.
+
 "LOWEST" flag: shown only when at least two offers for the same BOQ item and currency
 pass every commercial eligibility gate: positive quantity, non-negative unit rate,
 recognized/matching unit, matching BOQ quantity when supplied, currency, explicit tax
@@ -198,9 +204,10 @@ def main():
     cols = ["supplier", "boq_ref", "description", "manufacturer_model", "compliance", "unit", "qty", "unit_rate",
             "currency", "extended_amount", "tax_pct", "tax_amount", "freight", "delivered_total",
             "lead_time", "validity", "source", "verification", "qty_check", "ranking_eligibility", "ranking_blockers", "tax_basis", "tax_source", "tax_date", "tax_jurisdiction", "tax_effective_date", "tax_publisher", "tax_applicability", "tax_confidence",
-            "freight_basis", "freight_source", "freight_date", "freight_scope", "freight_publisher", "freight_inclusions", "freight_exclusions", "freight_confidence", "estimated_delivered_cost"]
+            "freight_basis", "freight_source", "freight_date", "freight_scope", "freight_publisher", "freight_inclusions", "freight_exclusions", "freight_confidence", "estimated_delivered_cost",
+            "preliminary_eligibility", "preliminary_blockers"]
     header(ql, cols)
-    eligibility = []
+    eligibility = []; preliminary = []; preliminary_blockers = []
     for n, r in enumerate(lines, start=2):
         q, rate = num(r["qty"]), num(r["unit_rate"])
         tax, freight = num(r["tax_pct"]), num(r["freight"])
@@ -231,6 +238,17 @@ def main():
         if not qty_ok[n - 2]: blockers.append(qty_check[n - 2])
         eligible = not blockers
         eligibility.append(eligible)
+        core = []
+        if q is None or q <= 0: core.append("quantity missing/invalid/non-positive")
+        if rate is None or rate < 0: core.append("unit rate missing/invalid/negative")
+        if not cur_of(r): core.append("currency missing")
+        if not is_known_unit(r["unit"]): core.append("unit missing/unrecognised")
+        if tax is None or not 0 <= tax <= 100: core.append("tax_pct missing/invalid/outside 0-100")
+        if freight is None or freight < 0: core.append("freight missing/invalid/negative")
+        if r["compliance"].strip().lower() != "comply": core.append("technical compliance not confirmed")
+        if not r["supplier"].strip() or not r["boq_ref"].strip(): core.append("supplier or BOQ reference missing")
+        if not qty_ok[n - 2]: core.append(qty_check[n - 2])
+        preliminary.append(not core); preliminary_blockers.append(core)
         if tax is None or not 0 <= tax <= 100: bad.append((n, "tax_pct missing/invalid/outside 0-100 — no commercial ranking"))
         if not all(r[k].strip() for k in ("tax_basis", "tax_source", "tax_date", "tax_publisher", "tax_applicability")):
             bad.append((f"TAX-EVIDENCE-{r['supplier']}", f"{r['supplier']}: tax evidence incomplete (basis/source/date/publisher/applicability) — affected offers held"))
@@ -259,11 +277,13 @@ def main():
                    "ELIGIBLE" if eligible else "HOLD", safe_text("; ".join(blockers)),
                    safe_text(r["tax_basis"]), safe_text(r["tax_source"]), safe_text(r["tax_date"]), safe_text(r["tax_jurisdiction"]), safe_text(r["tax_effective_date"]), safe_text(r["tax_publisher"]), safe_text(r["tax_applicability"]), safe_text(r["tax_confidence"]),
                    safe_text(r["freight_basis"] or "Pending"), safe_text(r["freight_source"]), safe_text(r["freight_date"]), safe_text(r["freight_scope"]), safe_text(r["freight_publisher"]), safe_text(r["freight_inclusions"]), safe_text(r["freight_exclusions"]), safe_text(r["freight_confidence"]),
-                   f'=IF(AND(ISNUMBER(J{n}),ISNUMBER(K{n}),ISNUMBER(L{n}),ISNUMBER(M{n}),OR(AD{n}="Carrier published",AD{n}="Web benchmark estimate",AD{n}="Engineer allowance estimate")),J{n}+L{n}+M{n},"")'])
+                   f'=IF(AND(ISNUMBER(J{n}),ISNUMBER(K{n}),ISNUMBER(L{n}),ISNUMBER(M{n}),OR(AD{n}="Carrier published",AD{n}="Web benchmark estimate",AD{n}="Engineer allowance estimate")),J{n}+L{n}+M{n},"")',
+                   "PRELIMINARY" if preliminary[n - 2] else "HOLD", safe_text("; ".join(preliminary_blockers[n - 2]))])
     widths(ql)
 
     cc = wb.create_sheet("Commercial Comparison")
-    header(cc, ["boq_ref", "supplier", "compliance", "currency", "supplier_quoted_delivered_total", "comparable_note", "qty_check", "rank_basis", "rank_flag", "estimated_delivered_cost_not_for_supplier_ranking"])
+    header(cc, ["boq_ref", "supplier", "compliance", "currency", "supplier_quoted_delivered_total", "comparable_note", "qty_check", "rank_basis", "rank_flag", "estimated_delivered_cost_not_for_supplier_ranking",
+                "preliminary_basis", "preliminary_flag_not_for_award"])
     refs = sorted({r["boq_ref"] for r in lines}); next_row = 2  # tracked manually: ws.max_row is O(n) in openpyxl
     by_ref = {}
     for n, r in enumerate(lines, start=2): by_ref.setdefault(r["boq_ref"], []).append((n, r))
@@ -283,7 +303,11 @@ def main():
             basis = f"=IF(AND('Quotation Lines'!T{n}=\"ELIGIBLE\",ISNUMBER('Quotation Lines'!N{n})),'Quotation Lines'!N{n},\"\")"
             suffix = "; not comparable across currencies" if len(curmap[ref]) > 1 else ""
             flag = f"=IF(AND(ISNUMBER(H{row}),COUNT(H{a0}:H{b0})>=2),IF(H{row}=MIN(H{a0}:H{b0}),\"LOWEST compliant in \"&D{row}&\"{suffix}\",\"\"),\"\")"
-            cc.append([safe_text(ref), safe_text(r["supplier"]), safe_text(r["compliance"]), safe_text(r["currency"]), f"='Quotation Lines'!N{n}", note, qty_check[n - 2], basis, flag, f"='Quotation Lines'!AL{n}"])
+            pbasis = (f"=IF(AND('Quotation Lines'!AM{n}=\"PRELIMINARY\",ISNUMBER('Quotation Lines'!J{n}),ISNUMBER('Quotation Lines'!L{n}),"
+                      f"ISNUMBER('Quotation Lines'!M{n})),'Quotation Lines'!J{n}+'Quotation Lines'!L{n}+'Quotation Lines'!M{n},\"\")")
+            pflag = (f"=IF(AND(ISNUMBER(K{row}),COUNT(K{a0}:K{b0})>=2),IF(K{row}=MIN(K{a0}:K{b0}),"
+                     f"\"LOWEST (preliminary - evidence incomplete, not for award) in \"&D{row}&\"{suffix}\",\"\"),\"\")")
+            cc.append([safe_text(ref), safe_text(r["supplier"]), safe_text(r["compliance"]), safe_text(r["currency"]), f"='Quotation Lines'!N{n}", note, qty_check[n - 2], basis, flag, f"='Quotation Lines'!AL{n}", pbasis, pflag])
         cc.append([])
         next_row = base + len(grp) + 1
     cur = {}

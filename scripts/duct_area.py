@@ -7,7 +7,17 @@ insulation and wastage remain separate/unmeasured unless separately engineered.
 Size tags read from layer names / size_text are millimetres with 3-4 digits:
   rectangular  D-800x500, DUCT_800X500 (layer); 800×500 also accepted in size_text
   round        D-500 (whole layer name), or an explicit marker: Ø500, DIA500, DIA 500
-A bare number after DUCT (e.g. M-DUCT-2024) is not a size. Sizes below 100 mm or in
+A bare number after DUCT (e.g. M-DUCT-2024) is not a size.
+
+Size from drawing labels: set size_source=text_labels and label_max_distance_mm (and
+optionally label_layer) in the mapping. Each centerline takes the size of the TEXT/MTEXT
+label(s) within that distance (%%c is read as Ø); results are one row per size
+(item_id@800x500). Centerlines with no label, or labels of different sizes in range, are
+reported as item_id@UNSIZED and never given a guessed size.
+
+Fittings: INSERT blocks on a duct layer are reported as item_id@FIT:<block> rows with their
+count. Area is calculated only from an approved table passed with --fittings
+(block_name,size,area_m2_each,source,approval_status); otherwise the rows stay Pending. Sizes below 100 mm or in
 other units must be given explicitly in the mapping (width_mm/height_mm/diameter_mm).
 
 Ducts drawn as two parallel edge lines (double-line) instead of a centerline would
@@ -122,11 +132,223 @@ def safe_csv_value(value):
         return "'" + value
     return value
 
-def calculate(path, mapping_path, units_per_m=None):
+TEXT_FORMAT = re.compile(r"\\[A-Za-z][^;\\]*;|\\[A-Za-z]")
+
+def label_text(ent):
+    """Plain text of a TEXT/MTEXT entity: MTEXT formatting removed, %%c read as Ø."""
+    parts = [v for c, v in ent["data"] if c == 3] + [v for c, v in ent["data"] if c == 1]
+    text = "".join(parts).replace("\\P", " ").replace("\\~", " ")
+    text = TEXT_FORMAT.sub("", text).replace("{", "").replace("}", "")
+    return re.sub(r"%%[cC]", "Ø", text).strip()
+
+def label_size(text):
+    """Duct size written in a drawing label (mm, 3-4 digits), or None."""
+    m = RECT_TEXT.search(text)
+    if m:
+        w, h = map(int, m.groups())
+        return ("rect", (w, h)) if w > 0 and h > 0 else None
+    m = CIRC_MARKED.search(text)
+    if m and int(m.group(1)) > 0:
+        return ("round", (int(m.group(1)),))
+    return None
+
+def _point_segment_distance(px, py, seg):
+    (x1, y1), (x2, y2) = seg
+    dx, dy = x2 - x1, y2 - y1
+    L2 = dx * dx + dy * dy
+    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / L2))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+def size_key(shape, vals):
+    return f"{vals[0]}x{vals[1]}" if shape == "rect" else f"Ø{vals[0]}"
+
+def load_fittings(path):
+    """Approved fitting developed-area table: block_name,size,area_m2_each,source,approval_status.
+
+    size is a duct size key (800x500, Ø500) or * for any size. Values must come from an
+    approved fabrication/project source; none are embedded in this tool.
+    """
+    if not path: return None
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh)
+        need = {"block_name", "size", "area_m2_each", "source", "approval_status"}
+        if not reader.fieldnames or not need.issubset(reader.fieldnames):
+            raise ValueError(f"{path}: fittings table requires columns {', '.join(sorted(need))}.")
+        table = []
+        for n, r in enumerate(reader, 2):
+            try:
+                area = float(r["area_m2_each"])
+            except (TypeError, ValueError):
+                raise ValueError(f"{path}:{n}: area_m2_each must be numeric.")
+            if not math.isfinite(area) or area <= 0:
+                raise ValueError(f"{path}:{n}: area_m2_each must be finite and positive.")
+            if not (r.get("block_name") or "").strip() or not (r.get("size") or "").strip() or not (r.get("source") or "").strip():
+                raise ValueError(f"{path}:{n}: block_name, size and source are required.")
+            table.append({**r, "area": area, "block_key": r["block_name"].strip().casefold(),
+                          "size_key": r["size"].strip().replace("X", "x").replace("×", "x")})
+        return table
+
+def fitting_rows(row, path, layer, blocks, size, dims, table):
+    """One row per fitting block type; area only from one exact approved table row."""
+    out = []
+    for block, count in sorted(blocks.items()):
+        base = {**row, "item_id": f"{row['item_id'].strip()}@FIT:{block}", "fitting_block": block, "fitting_count": count,
+                "centerline_length_m": "", "perimeter_m": "", "basis": "fitting count × approved area per fitting",
+                **dims}
+        if table is None:
+            out.append({**base, "qty": "", "area_each_m2": "", "status": "Pending — fitting counted; no fitting area table supplied (--fittings)",
+                        "evidence": f"{path}:{layer}; {count} INSERT '{block}'"})
+            continue
+        matches = [t for t in table if t["block_key"] == block.casefold() and t["size_key"] in {size, "*"}]
+        exact = [t for t in matches if t["size_key"] == size] or matches
+        if len(exact) != 1:
+            why = "no matching row" if not exact else "ambiguous matching rows"
+            out.append({**base, "qty": "", "area_each_m2": "", "status": f"Pending — {why} in fitting table for '{block}' size {size or 'unknown'}",
+                        "evidence": f"{path}:{layer}; {count} INSERT '{block}'"})
+            continue
+        t = exact[0]
+        if (t.get("approval_status") or "").strip().casefold() != "approved":
+            out.append({**base, "qty": "", "area_each_m2": t["area"], "status": "Pending — fitting table row is not approved",
+                        "evidence": f"{path}:{layer}; {count} INSERT '{block}'; source={t['source']}"})
+            continue
+        out.append({**base, "qty": round(count * t["area"], 6), "area_each_m2": t["area"],
+                    "status": "Calculated from approved fitting table — engineer review required",
+                    "evidence": f"{path}:{layer}; {count} INSERT '{block}' × {t['area']} m² ({t['source']}); fitting area is a declared table value"})
+    return out
+
+def _layer_entities(entities, layer):
+    return [e for e in entities if e["layer"] == layer and not any(c == 67 and str(v).strip() == "1" for c, v in e["data"])]
+
+def evaluate(row, path, layer, ents, shape, vals, size_source, scale, unit_name):
+    """Developed area of one duct size from the given entities (the original per-row logic)."""
+    total, seen, unsupported, closed_outlines = 0.0, set(), [], 0
+    segments = []; blocks = defaultdict(int)
+    for ent in ents:
+        m = dxf.measure(ent)
+        if m.get("annotation"): continue
+        if m.get("unsupported"):
+            unsupported.append(ent["type"]); continue
+        if "block" in m:
+            blocks[m["block"]] += int(m.get("count", 1)); continue
+        if "length" not in m:
+            continue
+        if "area" in m:
+            # Closed outline: its perimeter is not a centerline length.
+            closed_outlines += 1; continue
+        key = (layer, m.get("key"))
+        if key in seen: continue
+        seen.add(key)
+        total += m["length"] * scale
+        segments.extend(_segments(m, scale))
+    fitting_count = sum(blocks.values())
+    length_m = total
+    p = perimeter(shape, vals)
+    qty = p * length_m
+    notes = [f"size read from {size_source}", "calculated from centerline length × duct perimeter", "engineer review required"]
+    if unsupported: notes.append("unsupported geometry not measured: " + ",".join(sorted(set(unsupported))))
+    if fitting_count: notes.append(f"{fitting_count} INSERT fitting/block instances excluded; reported as separate fitting rows")
+    if closed_outlines:
+        notes.append(f"{closed_outlines} closed polyline outline(s) excluded: a closed outline's perimeter is not a duct centerline length")
+    status = "Calculated from tag — engineer review required" if size_source != "text_label" else "Calculated from text label — engineer review required"
+    if unsupported: status = "Partial — review; unsupported geometry excluded"
+    if closed_outlines: status = "Partial — review; closed outline geometry excluded"
+    representation = (row.get("duct_representation") or "").strip().lower()
+    offsets = sorted({v / 1000.0 for v in vals})
+    pairs = double_line_pairs(segments, offsets)
+    if pairs and representation != "centerline":
+        qty = ""
+        status = "Hold — possible double-line duct drawing; centerline not confirmed"
+        notes.append(f"{pairs} parallel overlapping segment pair(s) offset by a duct dimension: the layer may show duct "
+                     "edges, which would double the length. Provide a centerline layer, or declare "
+                     "duct_representation=centerline in the mapping after checking the drawing")
+    elif pairs:
+        notes.append(f"{pairs} parallel segment pair(s) at a duct-dimension offset; centerline representation declared "
+                     "in mapping (duct_representation=centerline) — engineer declaration, not verified by the tool")
+    if length_m <= 0:
+        qty = ""
+        status = ("Unmeasured — layer holds closed outlines only, no centerline geometry" if closed_outlines
+                  else "Unmeasured — no supported centerline geometry")
+    common = {"duct_shape": "rectangular" if shape=="rect" else "round", "max_dimension_mm": max(vals),
+              "width_mm": vals[0] if shape=="rect" else "", "height_mm": vals[1] if shape=="rect" else "", "diameter_mm": vals[0] if shape=="round" else "",
+              "centerline_length_m": round(length_m,6), "perimeter_m": round(p,6), "qty": round(qty,6) if qty != "" else "",
+              "basis":"centerline_length × perimeter", "status":status,
+              "evidence":f"{path}:{layer}; $INSUNITS={unit_name}; size_source={size_source}; fitting_blocks_excluded={fitting_count}; {'; '.join(notes)}"}
+    return {**row, **common}, blocks
+
+def by_text_labels(row, path, layer, entities, scale, unit_name):
+    """Split a duct layer into size groups using the nearest size labels.
+
+    Each centerline entity takes the size of the label(s) within label_max_distance_mm.
+    No label -> unsized; labels of different sizes in range -> ambiguous. Unsized and
+    ambiguous lengths are reported, never assigned a guessed size.
+    """
+    item = row["item_id"].strip()
+    try:
+        maxd = float(row.get("label_max_distance_mm") or "")
+    except ValueError:
+        maxd = float("nan")
+    if not math.isfinite(maxd) or maxd <= 0:
+        return [{**row, "qty": "", "status": "Rejected — size_source=text_labels requires a positive label_max_distance_mm",
+                 "evidence": f"{path}:{layer}"}], {}
+    maxd_m = maxd / 1000.0
+    label_layer = (row.get("label_layer") or "").strip() or layer
+    labels = []
+    for e in _layer_entities(entities, label_layer):
+        if e["type"] not in ("TEXT", "MTEXT"): continue
+        g = {}
+        for c, v in e["data"]: g.setdefault(c, v)
+        size = label_size(label_text(e))
+        if not size: continue
+        try:
+            x, y = float(g.get(10, "nan")) * scale, float(g.get(20, "nan")) * scale
+        except ValueError:
+            continue
+        if math.isfinite(x) and math.isfinite(y):
+            labels.append((x, y, size))
+    groups = defaultdict(list); other = []
+    unsized_len = ambiguous_len = 0.0; used = set()
+    for e in _layer_entities(entities, layer):
+        m = dxf.measure(e)
+        if "length" not in m or "area" in m or m.get("unsupported") or m.get("annotation"):
+            other.append(e); continue
+        segs = _segments(m, scale)
+        sizes = {}
+        for i, (x, y, size) in enumerate(labels):
+            d = min((_point_segment_distance(x, y, sg) for sg in segs), default=float("inf"))
+            if d <= maxd_m:
+                sizes[size] = True; used.add(i)
+        if len(sizes) == 1:
+            groups[next(iter(sizes))].append(e)
+        elif not sizes:
+            unsized_len += m["length"] * scale
+        else:
+            ambiguous_len += m["length"] * scale
+    out = []
+    for (shape, vals), ents in sorted(groups.items(), key=lambda kv: size_key(*kv[0])):
+        r, _ = evaluate({**row, "item_id": f"{item}@{size_key(shape, vals)}"}, path, layer, ents, shape, vals, "text_label", scale, unit_name)
+        out.append(r)
+    blocks = defaultdict(int)
+    for e in other:
+        m = dxf.measure(e)
+        if "block" in m: blocks[m["block"]] += int(m.get("count", 1))
+    if unsized_len > 0 or ambiguous_len > 0:
+        out.append({**row, "item_id": f"{item}@UNSIZED", "qty": "", "centerline_length_m": round(unsized_len + ambiguous_len, 6),
+                    "status": "Unmeasured — centerline without one unambiguous size label",
+                    "evidence": f"{path}:{layer}; label_layer={label_layer}; max_distance={maxd:g} mm; "
+                                f"{unsized_len:.3f} m with no label in range; {ambiguous_len:.3f} m with labels of different sizes in range"})
+    orphan = len(labels) - len(used)
+    if not groups and not out:
+        out.append({**row, "qty": "", "status": "Unmeasured — no centerline geometry on layer", "evidence": f"{path}:{layer}"})
+    if orphan and out:
+        out[0]["evidence"] = out[0].get("evidence", "") + f"; {orphan} size label(s) on {label_layer} not within range of any centerline"
+    return out, blocks
+
+def calculate(path, mapping_path, units_per_m=None, fittings_path=None):
     header, entities = dxf.parse(path)
     scale, unit_name = dxf.scale(header, units_per_m)
     if scale is None:
         raise ValueError("Drawing units unknown ($INSUNITS missing/0); duct area takeoff rejected.")
+    table = load_fittings(fittings_path)
     rows = []
     with open(mapping_path, encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
@@ -143,76 +365,32 @@ def calculate(path, mapping_path, units_per_m=None):
                 continue
             if (row.get("measure") or "").lower() != "area" or dxf._norm_unit(row.get("unit")) not in dxf.AREA_UNITS:
                 raise ValueError(f"Mapping row {n}: developed duct surface area requires measure=area, unit=m2.")
+            layer = row["layer"].strip()
+            if (row.get("size_source") or "").strip().lower() == "text_labels":
+                out, blocks = by_text_labels(row, path, layer, entities, scale, unit_name)
+                rows.extend(out)
+                rows.extend(fitting_rows(row, path, layer, blocks, "", {}, table))
+                continue
             dim = dimensions(row)
             if not dim:
                 rows.append({**row, "width_mm":"", "height_mm":"", "diameter_mm":"", "centerline_length_m":"", "perimeter_m":"", "qty":"", "basis":"centerline_length", "status":"Unmeasured — explicit duct size missing", "evidence":f"{path}:{row.get('layer','')}"})
                 continue
             shape, vals, size_source = dim
-            layer = row["layer"].strip()
-            total, seen, unsupported, fitting_count, closed_outlines = 0.0, set(), [], 0, 0
-            segments = []
-            for ent in entities:
-                if ent["layer"] != layer or any(c == 67 and str(v).strip() == "1" for c,v in ent["data"]):
-                    continue
-                m = dxf.measure(ent)
-                if m.get("annotation"): continue
-                if m.get("unsupported"):
-                    unsupported.append(ent["type"]); continue
-                if "block" in m:
-                    fitting_count += int(m.get("count",1)); continue
-                if "length" not in m:
-                    continue
-                if "area" in m:
-                    # Closed outline: its perimeter is not a centerline length.
-                    closed_outlines += 1; continue
-                key = (layer, m.get("key"))
-                if key in seen: continue
-                seen.add(key)
-                total += m["length"] * scale
-                segments.extend(_segments(m, scale))
-            length_m = total
-            p = perimeter(shape, vals)
-            qty = p * length_m
-            notes = [f"size read from {size_source}", "calculated from centerline length × duct perimeter", "engineer review required"]
-            if unsupported: notes.append("unsupported geometry not measured: " + ",".join(sorted(set(unsupported))))
-            if fitting_count: notes.append(f"{fitting_count} INSERT fitting/block instances excluded; measure separately")
-            if closed_outlines:
-                notes.append(f"{closed_outlines} closed polyline outline(s) excluded: a closed outline's perimeter is not a duct centerline length")
-            status = "Calculated from tag — engineer review required"
-            if unsupported: status = "Partial — review; unsupported geometry excluded"
-            if closed_outlines: status = "Partial — review; closed outline geometry excluded"
-            representation = (row.get("duct_representation") or "").strip().lower()
-            offsets = sorted({v / 1000.0 for v in vals})
-            pairs = double_line_pairs(segments, offsets)
-            if pairs and representation != "centerline":
-                qty = ""
-                status = "Hold — possible double-line duct drawing; centerline not confirmed"
-                notes.append(f"{pairs} parallel overlapping segment pair(s) offset by a duct dimension: the layer may show duct "
-                             "edges, which would double the length. Provide a centerline layer, or declare "
-                             "duct_representation=centerline in the mapping after checking the drawing")
-            elif pairs:
-                notes.append(f"{pairs} parallel segment pair(s) at a duct-dimension offset; centerline representation declared "
-                             "in mapping (duct_representation=centerline) — engineer declaration, not verified by the tool")
-            if length_m <= 0:
-                qty = ""
-                status = ("Unmeasured — layer holds closed outlines only, no centerline geometry" if closed_outlines
-                          else "Unmeasured — no supported centerline geometry")
-            common = {"duct_shape": "rectangular" if shape=="rect" else "round", "max_dimension_mm": max(vals),
-                      "width_mm": vals[0] if shape=="rect" else "", "height_mm": vals[1] if shape=="rect" else "", "diameter_mm": vals[0] if shape=="round" else "",
-                      "centerline_length_m": round(length_m,6), "perimeter_m": round(p,6), "qty": round(qty,6) if qty != "" else "",
-                      "basis":"centerline_length × perimeter", "status":status,
-                      "evidence":f"{path}:{layer}; $INSUNITS={unit_name}; size_source={size_source}; fitting_blocks_excluded={fitting_count}; {'; '.join(notes)}"}
-            rows.append({**row, **common})
+            r, blocks = evaluate(row, path, layer, _layer_entities(entities, layer), shape, vals, size_source, scale, unit_name)
+            rows.append(r)
+            dims = {k: r[k] for k in ("duct_shape", "max_dimension_mm", "width_mm", "height_mm", "diameter_mm")}
+            rows.extend(fitting_rows(row, path, layer, blocks, size_key(shape, vals), dims, table))
     return rows
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("dxf"); p.add_argument("mapping"); p.add_argument("-o",required=True); p.add_argument("--units-per-m",type=float)
+    p.add_argument("--fittings", help="approved fitting area table: block_name,size,area_m2_each,source,approval_status")
     a=p.parse_args()
-    try: rows=calculate(a.dxf,a.mapping,a.units_per_m)
-    except (ValueError, SystemExit) as e:
+    try: rows=calculate(a.dxf,a.mapping,a.units_per_m,a.fittings)
+    except (ValueError, SystemExit, OSError) as e:
         print(str(e),file=sys.stderr); return 2
-    cols=["item_id","layer","measure","measurement_semantics","unit","duct_shape","max_dimension_mm","width_mm","height_mm","diameter_mm","centerline_length_m","perimeter_m","qty","basis","status","evidence"]
+    cols=["item_id","layer","measure","measurement_semantics","unit","duct_shape","max_dimension_mm","width_mm","height_mm","diameter_mm","centerline_length_m","perimeter_m","fitting_block","fitting_count","area_each_m2","qty","basis","status","evidence"]
     with open(a.o,"w",encoding="utf-8",newline="") as fh:
         w=csv.DictWriter(fh,fieldnames=cols,extrasaction="ignore"); w.writeheader()
         for row in rows: w.writerow({k:safe_csv_value(v) for k,v in row.items()})

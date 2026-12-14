@@ -48,6 +48,16 @@ with tempfile.TemporaryDirectory() as d:
     formula = openpyxl.load_workbook(p("wb.xlsx"))["Quotation Lines"]["AL2"].value
     check("estimated delivered cost formula has balanced parentheses",
           formula.count("(") == formula.count(")") and formula.startswith("=IF(AND("), formula)
+    # Balanced parentheses are not proof that the formula evaluates: recalculate it.
+    import shutil
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if soffice:
+        subprocess.run([soffice, "--headless", "--convert-to", "xlsx", "--outdir", p("recalc"), p("wb.xlsx")],
+                       capture_output=True, timeout=180)
+        value = openpyxl.load_workbook(p("recalc/wb.xlsx"), data_only=True)["Quotation Lines"]["AL2"].value
+        check("estimated delivered cost recalculates to 77.5 (50 + 7.5 tax + 20 freight)", value == 77.5, value)
+    else:
+        print("SKIP LibreOffice recalculation (soffice not installed); formula syntax checked above")
     check("safe_text preserves n-hexane and tr=1",
           build_workbook.safe_text("n-hexane") == "n-hexane" and build_workbook.safe_text("tr=1") == "tr=1")
     check("safe_text neutralizes whitespace-prefixed formulas",

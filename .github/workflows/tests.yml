@@ -2,7 +2,7 @@ name: SUNAH estimator tests
 
 on:
   push:
-    branches: [main, "work/**", "fix/**", "feature/**"]
+    branches: [main, "work/**", "fix/**", "feature/**", "release/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -32,7 +32,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libreoffice-calc
-          python -m pip install --upgrade pip openpyxl ezdxf PyMuPDF ifcopenshell pyyaml
+          python -m pip install --upgrade pip -r requirements.txt PyMuPDF
       - name: Validate skill YAML frontmatter
         shell: bash
         run: |
@@ -44,7 +44,7 @@ jobs:
           _, frontmatter, _ = text.split("---", 2)
           metadata = yaml.safe_load(frontmatter)
           assert metadata["name"] == "sunah-project-estimator-ai"
-          assert metadata["version"] == "1.10.9"
+          assert metadata["version"] == "1.11.0"
           assert len(metadata["description"]) <= 300
           print("SKILL.md frontmatter: valid YAML")
           PY
@@ -63,6 +63,7 @@ jobs:
           python tests/test_critique_fixes.py
           python tests/test_review_round2.py
           python tests/test_examples_reproducible.py
+          python tests/test_release_v1110.py
           python -m unittest discover -s tests -p 'test_drawing_reader.py'
           python -m unittest discover -s tests -p 'test_reconciliation_evidence_gate.py'
           python tests/stress_20000_offers.py 20000
@@ -70,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q '^version: 1.10.9$' SKILL.md
+          grep -q '^version: 1.11.0$' SKILL.md
           python -m compileall -q scripts tests
 
   legacy-hostile-harness:

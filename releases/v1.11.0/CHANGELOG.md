@@ -1,6 +1,33 @@
-# SUNAH Project Estimator AI — unreleased (branch `fix/critique-findings-reviewed`)
+# SUNAH Project Estimator AI — v1.11.0
 
-Fixes for defects found in a methodical review. The version number in `SKILL.md` is intentionally unchanged; assign a release number after review and merge.
+Release built from two methodical review rounds (fixes below) plus the features needed for routine internal use.
+This is a screening and estimating aid: every quantity, rate and ranking still requires engineer review before it is used for pricing, award or submission.
+
+## New in v1.11.0
+
+### Duct size from drawing text labels (`scripts/duct_area.py`)
+- Mapping columns `size_source=text_labels`, `label_layer`, `label_max_distance_mm`. Each straight duct entity is sized by the nearest TEXT/MTEXT size label (`800x500`, `Ø400`, `%%c400`) on the label layer within the stated distance. MTEXT formatting codes are stripped.
+- `label_max_distance_mm` has no default: missing or non-positive values reject the row.
+- Results are grouped per size as `ITEM@800x500` with status `Calculated from text label — engineer review required`.
+- Entities with no label in range, or with two different sizes at the same distance, go to `ITEM@UNSIZED` (length reported, no area). Labels not near any centerline are counted in the evidence.
+- `scripts/duct_mass.py` accepts these rows as a measured basis.
+
+### Duct fittings (`scripts/duct_area.py --fittings`)
+- Block references (INSERT) on a duct layer are reported as separate rows `ITEM@FIT:<block>` with their count. They were previously only a warning.
+- With an approved fittings table (`templates/duct_fittings_template.csv`: `block_name,size,area_m2_each,source,approval_status`), area = count × area per fitting. A size-specific row takes precedence over `*`. Unapproved, ambiguous or missing rows give no quantity (`Pending`). The template ships empty: no fitting areas are invented.
+
+### Preliminary commercial comparison (`scripts/build_workbook.py`)
+- `Quotation Lines` gains `preliminary_eligibility` and `preliminary_blockers`. An offer is preliminary-eligible when it has a numeric quantity and rate, a currency, a known unit, tax 0–100 %, numeric non-negative freight, `Comply`, supplier and BOQ reference, and quantity consistent with the BOQ; source-evidence fields may still be incomplete.
+- `Commercial Comparison` gains `preliminary_basis` and `preliminary_flag_not_for_award`, which marks the lowest preliminary-eligible offer as `LOWEST (preliminary - evidence incomplete, not for award)`. The strict `LOWEST` flag and its evidence gates are unchanged. Existing column letters are unchanged.
+
+### Packaging
+- `requirements.txt` and a README quick start.
+- Version 1.11.0 in `SKILL.md`, README and CI.
+- The source-import workflow no longer pushes to `main`; it pushes an `import/v<version>-<run>` branch for review.
+- `tests/test_critique_fixes.py` again recalculates the delivered-cost formula in LibreOffice (77.5).
+- New suite `tests/test_release_v1110.py` (22 checks) in CI.
+
+## Fixes from review rounds 1 and 2
 
 ## Commercial workbook
 - Correct the `estimated_delivered_cost` formula so its `AND` conditions are balanced and the result is extended amount + tax + freight when the estimate-basis freight is supported by a numeric tax percentage.

@@ -1,8 +1,45 @@
 # SUNAH Project Estimator AI
 
-**Current editable source version:** v1.10.9 (see the version field in [SKILL.md](SKILL.md)).
+**Current editable source version:** v1.11.0 (see the version field in [SKILL.md](SKILL.md)).
 
 A traceable MEP estimating and procurement skill for BOQ validation, DXF quantity takeoff, drawing-to-BOQ reconciliation, supplier quotation review, commercial comparison, material submittals, and estimate reporting.
+
+> **Use boundary.** This is a screening and estimating aid for engineers. Every quantity, rate, thickness, mass and ranking it produces must be reviewed by a responsible engineer before it is used for pricing, award, submission or construction. Rows marked `Hold`, `Pending`, `Partial`, `Rejected`, `Unmeasured` or `UNSIZED` are not quantities. Passing tests do not certify engineering correctness or code compliance.
+
+## Quick start
+
+Requires Python 3.10+.
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Typical sequence (inputs are your own files; the CSV templates are in [`templates/`](templates/)):
+
+```bash
+# 1. Screen the client BOQ (arithmetic, totals, units, duplicates)
+python scripts/boq_validate.py boq.csv -o boq_findings.csv
+
+# 2. Inventory the drawing (DXF or IFC; PDF drawings are rejected)
+python scripts/drawing_reader.py plan.dxf --output inventory.json
+
+# 3. Layer-mapped takeoff (mapping columns: layer,item_id,measure,unit,...)
+python scripts/dxf_takeoff.py takeoff plan.dxf mapping.csv -o takeoff.csv
+
+# 4. Duct developed area, optionally with an approved fittings table, then sheet mass
+python scripts/duct_area.py plan.dxf duct_mapping.csv -o duct_area.csv --fittings duct_fittings.csv
+python scripts/duct_mass.py duct_area.csv templates/duct_material_specs.csv smacna_lookup.csv -o duct_mass.csv
+
+# 5. Compare drawing takeoff with the BOQ
+python scripts/reconcile.py boq.csv takeoff.csv -o reconciliation.csv
+
+# 6. Commercial comparison workbook from supplier quotation lines
+python scripts/build_workbook.py quotation_lines.csv --boq boq.csv --reconciliation reconciliation.csv -o comparison.xlsx
+```
+
+Each script prints its options with `--help`. Worked examples with inputs and outputs are in [`examples/`](examples/).
+
+What the tool will not do for you: it does not contain SMACNA thickness tables (you transcribe the project-adopted edition into the lookup and approve it), fitting areas (you supply an approved fittings table), or prices. Without those inputs the affected rows stay `Pending` instead of being guessed.
 
 ## Repository source of truth
 
@@ -12,7 +49,7 @@ The complete editable source tree is already present at the repository root:
 - [`tests/`](tests/) — regression, adversarial, stress, and drawing-reader integration tests.
 - [`references/`](references/), [`templates/`](templates/), [`examples/`](examples/), and [`docs/`](docs/) — engineering methods, input templates, fixtures, and repository documentation.
 
-The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.10.9 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
+The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.11.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
 
 ## Drawing readers
 
@@ -24,9 +61,15 @@ See [drawing format support and safety contract](docs/DRAWING_FORMAT_SUPPORT.md)
 
 `scripts/duct_area.py` calculates developed surface area from duct perimeter × centerline length for supported straight duct segments. `scripts/duct_mass.py` calculates theoretical sheet-metal mass only when approved material specifications and an approved SMACNA gauge lookup are supplied. The lookup templates are intentionally not populated with guessed standard values.
 
+Duct sizes can also come from the drawing's own size labels: set `size_source=text_labels`, `label_layer` and `label_max_distance_mm` in the duct mapping. Each centerline takes the nearest `800x500` / `Ø400` label within that distance; results are grouped per size (`ITEM@800x500`), and centerlines with no label or with conflicting nearby labels are reported as `ITEM@UNSIZED` without area. Duct fitting blocks are reported as separate `ITEM@FIT:<block>` rows with their count; their area is calculated only from an approved table passed with `--fittings` (format in `templates/duct_fittings_template.csv`).
+
 Duct size tags in layer names must be millimetres with 3–4 digits (`D-800x500`, `D-500`, `DUCT-Ø450`); anything else, including inch sizes, is given explicitly in the mapping (`width_mm`, `height_mm`, `diameter_mm`). A layer whose geometry looks like a duct drawn by its two edges (parallel overlapping lines offset by a duct dimension) is held instead of measured, unless the mapping declares `duct_representation=centerline`.
 
 `dxf_takeoff.py` reads UTF-8 DXF and honours `$DWGCODEPAGE` (for example `ANSI_1256` for Arabic); other encodings are rejected unless confirmed with `--encoding`. Area takeoff is gross plan area: nested closed polylines are flagged, never subtracted, and a layer mapped to more than one item with the same measure is held.
+
+## Commercial comparison
+
+`build_workbook.py` ranks a supplier offer `LOWEST` only when all price, tax, freight and compliance evidence gates pass. Because real quotations often lack some evidence early on, v1.11.0 adds a separate preliminary tier: `preliminary_flag_not_for_award` in the *Commercial Comparison* sheet marks the lowest offer that has numeric quantity/rate/tax/freight, a known unit, `Comply` and a matching quantity, even when source evidence is incomplete. It is labelled *not for award*; the strict `LOWEST` flag is unchanged.
 
 ## Contribution and validation
 
