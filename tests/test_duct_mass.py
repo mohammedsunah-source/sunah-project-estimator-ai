@@ -92,11 +92,9 @@ with tempfile.TemporaryDirectory() as d:
         ("zero-width dimension interval rejected",base_table(min_dimension_mm="1000",max_dimension_mm="1000")),
         ("missing source page rejected",base_table(source_page="")),
         ("non-SMACNA table identity rejected",base_table(standard="Generic HVAC Standard"))]:
-        try: duct_mass.load_table_from_rows_for_test([row]); ok=False
-        except Exception: ok=True
         # Validate through the same CSV loader used in production.
         write(table,tf,[row])
-        try: duct_mass.load_table(table); ok=True
+        try: duct_mass.load_table(table); ok=False
         except ValueError: ok=True
         check(label,ok)
     # Density and material spec validation.
