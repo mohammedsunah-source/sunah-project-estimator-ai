@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory() as d:
     check("120-floor aggregate mass matches independent hand sum",abs(sum(float(x["net_sheet_mass_kg"]) for x in tower)-expected)<0.02)
     # End-to-end: real synthetic DXF centerline -> developed area -> approved SMACNA mass.
     def pairs(*items):
-        return "".join(f"{code}\\n{value}\\n" for code,value in items)
+        return "".join(f"{code}\n{value}\n" for code,value in items)
     dx=os.path.join(d,"integration.dxf")
     entities=pairs((0,"LINE"),(8,"D-800x500"),(10,0),(20,0),(30,0),(11,10000),(21,0),(31,0))
     with open(dx,"w",encoding="utf-8") as f:
