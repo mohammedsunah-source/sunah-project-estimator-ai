@@ -1,1 +1,1 @@
-item_id,standard,edition,material,pressure_class_pa,construction_type,density_kg_m3,density_source,project_spec_ref,approval_status
+item_id,standard,edition,material,material_grade,pressure_class_pa,construction_type,density_kg_m3,density_source,project_spec_ref,approval_status
