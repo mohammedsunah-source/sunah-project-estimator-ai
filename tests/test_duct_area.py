@@ -30,9 +30,12 @@ with tempfile.TemporaryDirectory() as d:
     check("centerline length and perimeter exposed",r["centerline_length_m"]==10 and r["perimeter_m"]==2.6)
     # Polyline multi-segment and reversed duplicate are deduplicated.
     pl=pairs((0,"LWPOLYLINE"),(8,"D-600x400"),(90,3),(70,0),(10,0),(20,0),(10,3000),(20,0),(10,3000),(20,4000))
-    fixture(dx,4,pl+line("D-600x400",3000,4000,0,0)); mapping(mp,"D-600x400")
+    fixture(dx,4,pl); mapping(mp,"D-600x400")
     r=duct_area.calculate(dx,mp)[0]
-    check("polyline segment sum and duplicate entity suppression",abs(float(r["centerline_length_m"])-7)<1e-9 and abs(float(r["qty"])-14)<1e-9)
+    check("polyline multi-segment centerline length",abs(float(r["centerline_length_m"])-7)<1e-9 and abs(float(r["qty"])-14)<1e-9)
+    fixture(dx,4,line("D-600x400",0,0,3000,0)+line("D-600x400",3000,0,0,0)); mapping(mp,"D-600x400")
+    r=duct_area.calculate(dx,mp)[0]
+    check("reversed duplicate LINE is counted once",abs(float(r["centerline_length_m"])-3)<1e-9)
     # Circular duct perimeter.
     fixture(dx,4,line("D-500",0,0,10000,0)); mapping(mp,"D-500")
     r=duct_area.calculate(dx,mp)[0]
