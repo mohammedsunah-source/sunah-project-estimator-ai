@@ -2,7 +2,7 @@
 
 # SUNAH Project Estimator AI
 
-**Current editable source version:** v1.13.0 (see the version field in [SKILL.md](SKILL.md)).
+**Current editable source version:** v1.14.0 (see the version field in [SKILL.md](SKILL.md)).
 
 A traceable MEP estimating and procurement skill for BOQ validation, DXF quantity takeoff, drawing-to-BOQ reconciliation, supplier quotation review, commercial comparison, material submittals, and estimate reporting.
 
@@ -100,7 +100,7 @@ When the repository is opened in Claude Code, eight subagents can take separate 
 | [`engineering-reviewer`](.claude/agents/engineering-reviewer.md) | Independent engineering check: units, methods, duct chain, hydraulics, recalculation of samples | Read, Grep, Glob, Bash |
 | [`code-reviewer`](.claude/agents/code-reviewer.md) | Review repository changes against CLAUDE.md, testing and security rules; run the suites | Read, Grep, Glob, Bash |
 
-The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.13.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
+The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.14.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
 
 ## Drawing readers
 

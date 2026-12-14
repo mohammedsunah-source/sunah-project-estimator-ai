@@ -60,7 +60,7 @@ jobs:
           _, frontmatter, _ = text.split("---", 2)
           metadata = yaml.safe_load(frontmatter)
           assert metadata["name"] == "sunah-project-estimator-ai"
-          assert metadata["version"] == "1.13.0"
+          assert metadata["version"] == "1.14.0"
           assert len(metadata["description"]) <= 300
           print("SKILL.md frontmatter: valid YAML")
           PY
@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q '^version: 1.13.0$' SKILL.md
+          grep -q '^version: 1.14.0$' SKILL.md
           python -m compileall -q scripts tests
 
   legacy-hostile-harness:
