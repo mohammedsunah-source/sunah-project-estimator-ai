@@ -8,12 +8,12 @@ P-DRAIN-DN100,PIP-006,length,m,high,Soil drainage DN100,
 P-VENT-DN75,PIP-007,length,m,high,Vent pipe DN75,
 P-IRR-DN32,PIP-008,length,m,high,Irrigation pipe DN32,
 P-CHW-DN40,PIP-009,length,m,high,Chilled water branch DN40,
-D-800x500,DCT-001,area,m2,high,Unfolded sheet panel for 800x500 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-700x450,DCT-002,area,m2,high,Unfolded sheet panel for 700x450 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-600x400,DCT-003,area,m2,high,Unfolded sheet panel for 600x400 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-500x350,DCT-004,area,m2,high,Unfolded sheet panel for 500x350 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-450x300,DCT-005,area,m2,high,Unfolded sheet panel for 450x300 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-400x250,DCT-006,area,m2,high,Unfolded sheet panel for 400x250 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-350x200,DCT-007,area,m2,high,Unfolded sheet panel for 350x200 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-300x200,DCT-008,area,m2,high,Unfolded sheet panel for 300x200 mm rectangular duct; perimeter x centerline length,developed_surface_area
-D-650x600,DCT-009,area,m2,high,Unfolded sheet panel for 650x600 mm rectangular duct; perimeter x centerline length,developed_surface_area
+D-800x500,DCT-001,area,m2,high,Unfolded sheet panel for 800x500 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-700x450,DCT-002,area,m2,high,Unfolded sheet panel for 700x450 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-600x400,DCT-003,area,m2,high,Unfolded sheet panel for 600x400 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-500x350,DCT-004,area,m2,high,Unfolded sheet panel for 500x350 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-450x300,DCT-005,area,m2,high,Unfolded sheet panel for 450x300 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-400x250,DCT-006,area,m2,high,Unfolded sheet panel for 400x250 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-350x200,DCT-007,area,m2,high,Unfolded sheet panel for 350x200 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-300x200,DCT-008,area,m2,high,Unfolded sheet panel for 300x200 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
+D-650x600,DCT-009,area,m2,high,Unfolded sheet panel for 650x600 mm rectangular duct; perimeter x centerline length,developed_surface_area_calculated
