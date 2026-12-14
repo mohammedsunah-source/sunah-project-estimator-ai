@@ -55,4 +55,4 @@ with tempfile.TemporaryDirectory() as d:
         write(table,tf,[{**base_table,"thickness_mm":"-0.8"}]);duct_mass.calculate(area,spec,table);invalid=False
     except ValueError: invalid=True
     check("negative sheet thickness is rejected",invalid)
-print("RESULT: 9/9 duct mass adversarial checks passed")
+print("RESULT: 10/10 duct mass adversarial checks passed")
