@@ -14,6 +14,12 @@ This is the repository's entry-point instruction file. Read the specialized guid
 - If information is missing, request it or use only a defensible, applicable documented default. Never disguise an assumption as a fact.
 - Do not claim code compliance, approval, certification, or construction readiness without the required formal review.
 
+## Drawing input format policy (mandatory)
+- PDF is not an accepted drawing/CAD/BIM input format for drawing intake, geometry extraction, measurement, takeoff, or drawing-to-BOQ reconciliation.
+- Reject PDF when supplied as a drawing input and request a supported source format instead; never parse PDF vectors, raster images, or OCR as a substitute drawing reader.
+- This restriction applies only to drawing inputs. A PDF may still be accepted as a non-drawing supporting document (for example, a specification, quotation, or report) when the task requires document review.
+- The supported drawing intake formats and conversion boundaries are defined in `docs/DRAWING_FORMAT_SUPPORT.md`; keep all format lists and reader descriptions consistent with this rule.
+
 ## 2. Specialized instruction files
 
 | File | Read when working on |
