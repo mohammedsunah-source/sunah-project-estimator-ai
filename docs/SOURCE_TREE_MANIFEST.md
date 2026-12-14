@@ -2,7 +2,7 @@
 
 **Verified branch:** `main`  
 **Verified source commit before this documentation correction:** `6dc175d21aa479145eec854b1d30ad520b4e3169`  
-**Active version:** `1.13.0` (from the `version` field in root `SKILL.md`).
+**Active version:** `1.14.0` (from the `version` field in root `SKILL.md`).
 
 ## Finding
 
@@ -13,7 +13,8 @@ The source tree is **present and unpacked** in the repository root. It is not wa
 | `SKILL.md` | Main skill instructions | Present |
 | `scripts/` | Executable Python engines | 8 Python modules |
 | `tests/` | Regression and adversarial suites | Test runners, stress tests, and drawing/duct tests present |
-| `references/` | Engineering and procurement methods | Present |
+| `references/` | Skill modules, one file per task (index in `estimating-methodology.md`) | Present |
+| `.claude/agents/` | Claude Code subagents (optional) | Present |
 | `templates/` | Input and reporting templates | Includes duct material and SMACNA lookup templates |
 | `examples/` | Sanitized fixtures and sample projects | Present |
 | `docs/` | Repository and format documentation | Present |
@@ -30,12 +31,13 @@ Key active files include:
 - `tests/test_drawing_reader.py`
 - `tests/test_duct_area.py`
 - `tests/test_duct_mass.py`
+- `tests/test_isolated_mode.py`
 
 ## Version distinction
 
 - `imports/SUNAH-Project-Estimator-AI-v1.10.7-GitHub-Ready.zip` is a historical v1.10.7 archive.
 - `releases/v1.10.7/` contains historical release notes and test/validation reports.
-- Root `SKILL.md` is the active source and declares v1.13.0.
+- Root `SKILL.md` is the active source and declares v1.14.0.
 - Root `README.md` and this manifest point to the unpacked source tree. Do not describe the old ZIP as the missing active source, and do not import it over the newer tree.
 
 ## CI verification
