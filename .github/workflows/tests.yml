@@ -40,7 +40,7 @@ jobs:
           from pathlib import Path
           import yaml
           text = Path("SKILL.md").read_text(encoding="utf-8")
-          assert text.startswith("---\\n")
+          assert text.startswith("---\n")
           _, frontmatter, _ = text.split("---", 2)
           metadata = yaml.safe_load(frontmatter)
           assert metadata["name"] == "sunah-project-estimator-ai"
