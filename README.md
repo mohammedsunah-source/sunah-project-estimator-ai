@@ -85,6 +85,18 @@ The skill instructions are split into one file per task. `SKILL.md` keeps the co
 | [`estimate-report.md`](references/estimate-report.md), [`bundled-scripts.md`](references/bundled-scripts.md) | Final report and script reference |
 | [`estimating-methodology.md`](references/estimating-methodology.md) | General measurement rules and module index |
 
+### Subagents for Claude Code (`.claude/agents/`)
+
+When the repository is opened in Claude Code, five subagents can take separate parts of an estimate. They follow the same rules as the skill, read the matching modules above, and never send emails or approve anything; supplier emails stay in the main conversation, where the engineer approves each one. On claude.ai the skill works without them.
+
+| Subagent | Task | Tools |
+|---|---|---|
+| [`boq-validator`](.claude/agents/boq-validator.md) | Read and screen the BOQ; research unknown units | Read, Grep, Glob, Bash, Write, WebSearch, WebFetch |
+| [`drawing-takeoff`](.claude/agents/drawing-takeoff.md) | DXF/IFC takeoff, including duct area, thickness and mass | Read, Grep, Glob, Bash, Write |
+| [`quote-analyst`](.claude/agents/quote-analyst.md) | Normalize and compare quotations (TBE/CBE), tax and freight | Read, Grep, Glob, Bash, Write, WebSearch, WebFetch |
+| [`submittal-builder`](.claude/agents/submittal-builder.md) | Material submittal and prequalification packages | Read, Grep, Glob, Bash, Write |
+| [`estimate-reviewer`](.claude/agents/estimate-reviewer.md) | Independent read-only review of the estimate | Read, Grep, Glob |
+
 The v1.10.7 ZIP under [`imports/`](imports/) is a historical source-package archive, **not a missing source tree** and not the active version. The active files are the unpacked, subsequently maintained root-level source. Do not replace v1.13.0 with the older v1.10.7 archive. See [Source Tree Manifest](docs/SOURCE_TREE_MANIFEST.md) for the verified inventory and version distinction.
 
 ## Drawing readers

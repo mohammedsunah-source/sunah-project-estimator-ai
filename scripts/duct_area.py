@@ -38,6 +38,8 @@ import re
 import sys
 from collections import defaultdict
 
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dxf_takeoff as dxf
 
 from common import formula_safe_cell as safe_csv_value

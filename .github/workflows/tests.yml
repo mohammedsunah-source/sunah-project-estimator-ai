@@ -64,6 +64,27 @@ jobs:
           assert len(metadata["description"]) <= 300
           print("SKILL.md frontmatter: valid YAML")
           PY
+      - name: Validate subagent definitions
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys, yaml
+          agents = sorted(pathlib.Path(".claude/agents").glob("*.md"))
+          errors = []
+          if not agents:
+              errors.append("no subagent files in .claude/agents")
+          for f in agents:
+              text = f.read_text(encoding="utf-8")
+              parts = text.split("---", 2)
+              fm = yaml.safe_load(parts[1]) if len(parts) == 3 else None
+              if not isinstance(fm, dict) or fm.get("name") != f.stem or not fm.get("description") or not fm.get("tools"):
+                  errors.append(f"{f}: frontmatter needs name (= file name), description and tools")
+              for ref in re.findall(r"`((?:references|templates|scripts)/[A-Za-z0-9_./-]+)`", text):
+                  if not pathlib.Path(ref).exists():
+                      errors.append(f"{f}: missing {ref}")
+          if errors:
+              sys.exit("\n".join(errors))
+          print(f"Subagents OK ({len(agents)} files)")
+          PY
       - name: Run regression suites
         shell: bash
         run: |
@@ -82,6 +103,7 @@ jobs:
           python tests/test_release_v1110.py
           python tests/test_release_v1120.py
           python tests/test_release_v1130.py
+          python tests/test_isolated_mode.py
           python -m unittest discover -s tests -p 'test_drawing_reader.py'
           python -m unittest discover -s tests -p 'test_reconciliation_evidence_gate.py'
           python tests/stress_20000_offers.py 20000
